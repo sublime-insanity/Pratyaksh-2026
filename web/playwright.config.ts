@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineConfig } from '@playwright/test'
 
 const PORT = 8123
@@ -12,6 +15,7 @@ export default defineConfig({
   webServer: {
     command: `.venv/bin/python -m uvicorn server.app:app --port ${PORT}`,
     cwd: '..',
+    env: { PRATYAKSH_DATA: process.env.PRATYAKSH_TEST_DATA ??= mkdtempSync(join(tmpdir(), 'pratyaksh-test-')) },
     url: `http://127.0.0.1:${PORT}/api/health`,
   },
 })

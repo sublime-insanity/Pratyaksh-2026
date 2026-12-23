@@ -6,11 +6,13 @@ import { ControlRoom } from './pages/ControlRoom'
 import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
 import { Record } from './pages/Record'
+import { Report } from './pages/Report'
 import { RiderMap } from './pages/RiderMap'
 
 const PAGES: { to: string; label: string; icon: IconName }[] = [
   { to: '/', label: 'Home', icon: 'home' },
-  { to: '/record', label: 'Record', icon: 'camera' },
+  { to: '/report', label: 'Report', icon: 'camera' },
+  { to: '/record', label: 'Night check', icon: 'torch' },
   { to: '/control', label: 'Control room', icon: 'list' },
   { to: '/map', label: 'Rider map', icon: 'pin' },
 ]
@@ -45,6 +47,7 @@ export function App() {
       <main id="main" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/report" element={<Report />} />
           <Route path="/record" element={<Record />} />
           <Route path="/control" element={<ControlRoom />} />
           <Route path="/map" element={<RiderMap />} />

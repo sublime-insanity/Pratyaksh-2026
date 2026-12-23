@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test:layout": "playwright test"
+    "test:pages": "playwright test"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

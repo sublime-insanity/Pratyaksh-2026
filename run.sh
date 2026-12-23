@@ -1,8 +1,10 @@
 #!/bin/sh
 # ./run.sh        build and open to this computer only
-# ./run.sh phone  same, and also open to phones on your Wi-Fi
+# ./run.sh phone  same, and also open to phones on your Wi-Fi (needed for the camera)
 # ./run.sh dev    live reload while editing
 # ./run.sh test   run every check
+# ./run.sh examples  check four simulated night videos and explain each answer
+# ./run.sh results   measure the night checker again (takes several minutes)
 set -eu
 cd "$(dirname "$0")"
 PORT="${PORT:-8000}"
@@ -10,19 +12,24 @@ mode="${1:-start}"
 
 need() { command -v "$1" >/dev/null || { echo "Pratyaksh needs $1. Please install it first."; exit 1; }; }
 need python3
-need npm
 
 [ -x .venv/bin/python ] || python3 -m venv .venv
 if ! cmp -s requirements.txt .venv/installed.txt; then
   .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt
   cp requirements.txt .venv/installed.txt
 fi
+case "$mode" in
+  examples) exec .venv/bin/python -m eval.examples ;;
+  results) exec .venv/bin/python -m eval.night_checker final ;;
+esac
+
+need npm
 if ! cmp -s web/package-lock.json web/node_modules/installed.json; then
   npm --prefix web ci --no-fund --no-audit
   cp web/package-lock.json web/node_modules/installed.json
 fi
 
-serve() { exec .venv/bin/python -m uvicorn server.app:app --host "$1" --port "$PORT"; }
+serve() { host="$1"; shift; exec .venv/bin/python -m uvicorn server.app:app --host "$host" --port "$PORT" "$@"; }
 
 case "$mode" in
   start)
@@ -30,11 +37,21 @@ case "$mode" in
     echo "Open http://localhost:$PORT"
     serve 127.0.0.1 ;;
   phone)
+    need openssl
     npm --prefix web run build
     ip="$(ipconfig getifaddr en0 2>/dev/null || hostname -I 2>/dev/null | cut -d' ' -f1 || true)"
-    echo "On this computer:       http://localhost:$PORT"
-    echo "On a phone, same Wi-Fi: http://${ip:-YOUR-COMPUTER-IP}:$PORT"
-    serve 0.0.0.0 ;;
+    [ -n "$ip" ] || { echo "Connect this computer to Wi-Fi first."; exit 1; }
+    # Phones only allow the camera and location on https, so make a certificate for this address.
+    cert="data/local/https-$ip"
+    if ! openssl x509 -checkend 86400 -noout -in "$cert.crt" >/dev/null 2>&1; then
+      mkdir -p data/local
+      (umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj "/CN=Pratyaksh" \
+        -addext "subjectAltName=IP:$ip,DNS:localhost" -keyout "$cert.key" -out "$cert.crt" 2>/dev/null)
+    fi
+    echo "On a phone, same Wi-Fi: https://$ip:$PORT"
+    echo "The phone will warn that the connection isn't private, because this computer made its own"
+    echo "certificate. That is expected here: choose Advanced, then continue."
+    serve 0.0.0.0 --ssl-keyfile "$cert.key" --ssl-certfile "$cert.crt" ;;
   dev)
     .venv/bin/python -m uvicorn server.app:app --reload --reload-dir server --port "$PORT" &
     api=$!
@@ -46,6 +63,6 @@ case "$mode" in
     tests=$!
     npm --prefix web run build || { wait "$tests" || true; exit 1; }
     wait "$tests"
-    npm --prefix web run test:layout ;;
-  *) echo "Use: ./run.sh [phone|dev|test]"; exit 1 ;;
+    npm --prefix web run test:pages ;;
+  *) echo "Use: ./run.sh [phone|dev|test|examples|results]"; exit 1 ;;
 esac

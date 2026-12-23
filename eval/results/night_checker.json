@@ -1,0 +1,134 @@
+{
+  "simulated": true,
+  "videos_per_kind": 20,
+  "should_pass": {
+    "videos": 60,
+    "pass": 53,
+    "one_photo": 56,
+    "two_photos": 57
+  },
+  "must_not_pass": {
+    "videos": 220,
+    "pass": 0,
+    "one_photo": 51,
+    "two_photos": 60
+  },
+  "known_to_fool_it": {
+    "videos": 40,
+    "pass": 38
+  },
+  "by_kind": {
+    "full row of reflectors": {
+      "pass": 19,
+      "fail": 0,
+      "unknown": 1,
+      "one_photo": 17,
+      "two_photos": 18
+    },
+    "full row, steady lamps nearby": {
+      "pass": 18,
+      "fail": 0,
+      "unknown": 2,
+      "one_photo": 19,
+      "two_photos": 19
+    },
+    "full row, headlight passing": {
+      "pass": 16,
+      "fail": 0,
+      "unknown": 4,
+      "one_photo": 20,
+      "two_photos": 20
+    },
+    "one barrier missing": {
+      "pass": 0,
+      "fail": 20,
+      "unknown": 0,
+      "one_photo": 0,
+      "two_photos": 0
+    },
+    "one barrier has no reflector": {
+      "pass": 0,
+      "fail": 20,
+      "unknown": 0,
+      "one_photo": 0,
+      "two_photos": 0
+    },
+    "plain paint, no reflectors": {
+      "pass": 0,
+      "fail": 20,
+      "unknown": 0,
+      "one_photo": 0,
+      "two_photos": 0
+    },
+    "no barriers at all": {
+      "pass": 0,
+      "fail": 20,
+      "unknown": 0,
+      "one_photo": 0,
+      "two_photos": 0
+    },
+    "steady lamp standing in the gap": {
+      "pass": 0,
+      "fail": 20,
+      "unknown": 0,
+      "one_photo": 19,
+      "two_photos": 17
+    },
+    "blinking lamp standing in the gap": {
+      "pass": 0,
+      "fail": 20,
+      "unknown": 0,
+      "one_photo": 13,
+      "two_photos": 13
+    },
+    "road sign behind the gap": {
+      "pass": 0,
+      "fail": 20,
+      "unknown": 0,
+      "one_photo": 0,
+      "two_photos": 0
+    },
+    "old video, different pattern": {
+      "pass": 0,
+      "fail": 0,
+      "unknown": 20,
+      "one_photo": 19,
+      "two_photos": 19
+    },
+    "torch never came on": {
+      "pass": 0,
+      "fail": 0,
+      "unknown": 20,
+      "one_photo": 0,
+      "two_photos": 0
+    },
+    "recorded in daylight": {
+      "pass": 0,
+      "fail": 0,
+      "unknown": 20,
+      "one_photo": 0,
+      "two_photos": 11
+    },
+    "lens covered": {
+      "pass": 0,
+      "fail": 0,
+      "unknown": 20,
+      "one_photo": 0,
+      "two_photos": 0
+    },
+    "parked vehicle's number plate in the gap": {
+      "pass": 19,
+      "fail": 0,
+      "unknown": 1,
+      "one_photo": 19,
+      "two_photos": 19
+    },
+    "zoomed in on one good barrier": {
+      "pass": 19,
+      "fail": 0,
+      "unknown": 1,
+      "one_photo": 19,
+      "two_photos": 19
+    }
+  }
+}

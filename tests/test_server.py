@@ -13,7 +13,7 @@ def client(tmp_path):
     (build / "index.html").write_text("<title>Pratyaksh</title>")
     (build / "assets" / "app.js").write_text("app code")
     (tmp_path / "secret.txt").write_text("private")
-    return TestClient(create_app(build))
+    return TestClient(create_app(build, tmp_path / "data"))
 
 
 def test_health_reports_ok_with_a_timezone(client):
@@ -44,6 +44,6 @@ def test_files_outside_the_build_are_never_served(client, address):
 
 
 def test_missing_build_says_what_to_do(tmp_path):
-    response = TestClient(create_app(tmp_path / "none")).get("/")
+    response = TestClient(create_app(tmp_path / "none", tmp_path / "data")).get("/")
     assert response.status_code == 503
     assert "run.sh" in response.text

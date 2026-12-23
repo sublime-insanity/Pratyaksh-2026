@@ -1,23 +1,47 @@
 """Pratyaksh server: answers the API and serves the built web app."""
 
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+# Must be set before OpenCV loads. Refuses pictures that unpack to an enormous size.
+os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(80_000_000))
 
-WEB_BUILD = Path(__file__).resolve().parent.parent / "web" / "dist"
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+from . import checks, reports
+from .store import Store
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB_BUILD = ROOT / "web" / "dist"
+DATA = Path(os.environ.get("PRATYAKSH_DATA", ROOT / "data" / "local"))
+MOST_BYTES = 60_000_000
 
 
-def create_app(web_build: Path = WEB_BUILD) -> FastAPI:
+def create_app(web_build: Path = WEB_BUILD, data: Path = DATA) -> FastAPI:
     app = FastAPI(title="Pratyaksh")
+    app.state.store = Store(data)
     web_build = web_build.resolve()
+
+    @app.middleware("http")
+    async def refuse_huge_uploads(request: Request, call_next):
+        if request.method == "POST":
+            size = request.headers.get("content-length", "")
+            if not size.isdigit():
+                return JSONResponse({"detail": "The size of the upload is missing."}, 411)
+            if int(size) > MOST_BYTES:
+                return JSONResponse({"detail": "This file is too large."}, 413)
+        return await call_next(request)
+
+    app.include_router(checks.router)
+    app.include_router(reports.router)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "time": datetime.now(timezone.utc).isoformat()}
 
-    @app.get("/api/{path:path}", include_in_schema=False)
+    @app.api_route("/api/{path:path}", methods=["GET", "POST"], include_in_schema=False)
     def unknown_api(path: str) -> None:
         # Without this, a mistyped API address would return the home page.
         raise HTTPException(404, "No such API address")

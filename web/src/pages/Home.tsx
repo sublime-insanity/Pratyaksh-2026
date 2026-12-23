@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon'
 import { NightRoad } from '../components/NightRoad'
 
 const PLACES = [
+  { to: '/report', where: 'Next to a hazard', what: 'Report a pothole, an open manhole or an unsafe road work with a photo.' },
   { to: '/record', where: 'At the road work', what: 'Record tonight’s video to show that riders can see the barriers.' },
   { to: '/control', where: 'In the office', what: 'See which sites are proven, which failed, and which have gone silent.' },
   { to: '/map', where: 'On the road', what: 'Check for road works near you that nobody has proven tonight.' },
