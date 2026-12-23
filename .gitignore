@@ -1,0 +1,21 @@
+# Installed or generated
+.venv/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.DS_Store
+
+# Local data and secrets
+/data/local/
+*.db
+.env
+
+# Files kept on this computer only
+/EVIDENCE.md
+/PHASES.md
+/deck/
+*.pdf
