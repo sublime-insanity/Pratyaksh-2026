@@ -1,5 +1,6 @@
 """Where checks and reports are kept: one SQLite file and a folder of pictures and videos."""
 
+import json
 import sqlite3
 import uuid
 from contextlib import closing
@@ -27,9 +28,14 @@ CREATE TABLE IF NOT EXISTS reports (
     place TEXT NOT NULL,
     note TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'reported',
-    received_at TEXT NOT NULL
+    received_at TEXT NOT NULL,
+    seen TEXT,
+    seen_score REAL,
+    seen_area TEXT
 );
 """
+# Added after the first version, so older databases may not have them.
+NEWER_COLUMNS = {"seen": "TEXT", "seen_score": "REAL", "seen_area": "TEXT"}
 
 
 def now() -> str:
@@ -43,6 +49,10 @@ class Store:
             (folder / name).mkdir(parents=True, exist_ok=True)
         with closing(self._open()) as db:
             db.executescript(SCHEMA)
+            have = {row["name"] for row in db.execute("PRAGMA table_info(reports)")}
+            for name, kind in NEWER_COLUMNS.items():
+                if name not in have:
+                    db.execute(f"ALTER TABLE reports ADD COLUMN {name} {kind}")
 
     def _open(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.folder / "pratyaksh.db", timeout=10)
@@ -81,4 +91,12 @@ class Store:
             db.execute(
                 "INSERT INTO reports (id, kind, latitude, longitude, accuracy_m, place, note, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (report_id, kind, latitude, longitude, accuracy_m, place, note, now()),
+            )
+
+    def add_sight(self, report_id: str, seen: str, score: float, area: tuple[float, ...] | None) -> None:
+        """What the photo check saw. It is kept beside what the person said, and never replaces it."""
+        with closing(self._open()) as db, db:
+            db.execute(
+                "UPDATE reports SET seen = ?, seen_score = ?, seen_area = ? WHERE id = ?",
+                (seen, score, json.dumps(area) if area else None, report_id),
             )

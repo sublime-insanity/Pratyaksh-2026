@@ -1,0 +1,5 @@
+# Only for training the pothole model again. The app itself doesn't need these.
+torch==2.16.0
+torchvision==0.29.2
+onnx==1.24.0
+opencv-python-headless==5.1.0.95

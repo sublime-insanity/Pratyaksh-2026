@@ -1,0 +1,86 @@
+{
+  "model": {
+    "Indian roads from a car": {
+      "photos": 1156,
+      "pothole": {
+        "really_there": 230,
+        "named": 113,
+        "named_and_right": 108,
+        "right_and_pointed_at_it": 107,
+        "average_precision": 0.818
+      }
+    },
+    "Indian roads, simulated close-ups": {
+      "photos": 1156,
+      "pothole": {
+        "really_there": 230,
+        "named": 170,
+        "named_and_right": 152,
+        "right_and_pointed_at_it": 152,
+        "average_precision": 0.882
+      }
+    },
+    "Italian roads from a car": {
+      "photos": 286,
+      "pothole": {
+        "really_there": 106,
+        "named": 3,
+        "named_and_right": 3,
+        "right_and_pointed_at_it": 3,
+        "average_precision": 0.584
+      }
+    },
+    "Italian roads, real phone photos": {
+      "photos": 102,
+      "pothole": {
+        "really_there": 87,
+        "named": 15,
+        "named_and_right": 14,
+        "right_and_pointed_at_it": 14,
+        "average_precision": 0.906
+      }
+    }
+  },
+  "first_version": {
+    "Indian roads from a car": {
+      "photos": 1156,
+      "pothole": {
+        "really_there": 230,
+        "named": 94,
+        "named_and_right": 93,
+        "right_and_pointed_at_it": 92,
+        "average_precision": 0.799
+      }
+    },
+    "Indian roads, simulated close-ups": {
+      "photos": 1156,
+      "pothole": {
+        "really_there": 230,
+        "named": 164,
+        "named_and_right": 147,
+        "right_and_pointed_at_it": 147,
+        "average_precision": 0.875
+      }
+    },
+    "Italian roads from a car": {
+      "photos": 286,
+      "pothole": {
+        "really_there": 106,
+        "named": 9,
+        "named_and_right": 5,
+        "right_and_pointed_at_it": 5,
+        "average_precision": 0.445
+      }
+    },
+    "Italian roads, real phone photos": {
+      "photos": 102,
+      "pothole": {
+        "really_there": 87,
+        "named": 24,
+        "named_and_right": 21,
+        "right_and_pointed_at_it": 20,
+        "average_precision": 0.893
+      }
+    }
+  }
+}

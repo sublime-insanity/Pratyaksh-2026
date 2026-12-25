@@ -134,6 +134,7 @@ test('a report with a photo and location is saved', async ({ page, context }) =>
   expect((await saved).status()).toBe(201)
   await expect(page.getByRole('heading', { name: 'It’s reported' })).toBeVisible()
   await expect(page.getByText('reported, not confirmed')).toBeVisible()
+  await expect(page.getByText('The photo check isn’t sure')).toBeVisible() // the test photo is one plain pixel
   expect(await layoutProblems(page)).toEqual([])
 })
 

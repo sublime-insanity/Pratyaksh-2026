@@ -1,0 +1,7 @@
+{
+  "side": 512,
+  "kinds": {
+    "pothole": 0.6933
+  },
+  "right_when_sure": 0.9
+}

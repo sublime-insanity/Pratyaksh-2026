@@ -10,6 +10,19 @@ const KINDS = [
   { value: 'not_sure', label: 'Something else, or not sure' },
 ]
 
+const SEEN = {
+  pothole: 'a pothole',
+  not_sure: '',
+}
+
+type Seen = keyof typeof SEEN
+
+function photoCheck(kind: string, seen: Seen) {
+  if (seen === 'not_sure') return 'The photo check isn’t sure what your picture shows. It only knows potholes so far, so an engineer needs to look.'
+  if (seen === kind) return `The photo check also sees ${SEEN[seen]} in your picture.`
+  return `The photo check sees ${SEEN[seen]} in your picture. Your own answer is kept as well.`
+}
+
 type Spot = { latitude: number; longitude: number; accuracy: number }
 
 function findSpot(): Promise<Spot> {
@@ -33,7 +46,7 @@ export function Report() {
   const [spotProblem, setSpotProblem] = useState('')
   const [problem, setProblem] = useState('')
   const [sending, setSending] = useState(false)
-  const [sent, setSent] = useState(false)
+  const [sent, setSent] = useState<{ kind: string; seen: Seen } | null>(null)
 
   useEffect(() => {
     if (!photo) return setPreview('')
@@ -68,8 +81,8 @@ export function Report() {
         form.set('longitude', String(spot.longitude))
         form.set('accuracy_m', String(spot.accuracy))
       }
-      await call('/reports', form)
-      setSent(true)
+      const { seen } = await call<{ seen: Seen }>('/reports', form)
+      setSent({ kind: String(form.get('kind')), seen })
       window.scrollTo(0, 0)
     } catch (error) {
       setProblem((error as Error).message)
@@ -82,7 +95,8 @@ export function Report() {
       <div className="page wrap narrow">
         <h1>Thank you. It’s reported.</h1>
         <p>It is saved as “reported, not confirmed”. No engineer has checked it yet, so please don’t rely on it being fixed. If someone is in danger right now, call 112.</p>
-        <button type="button" className="button" onClick={() => { setPhoto(null); setSpot(null); setSent(false) }}>Report another hazard</button>
+        <p>{photoCheck(sent.kind, sent.seen)}</p>
+        <button type="button" className="button" onClick={() => { setPhoto(null); setSpot(null); setSent(null) }}>Report another hazard</button>
       </div>
     )
   }
