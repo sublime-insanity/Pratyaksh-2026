@@ -4,13 +4,13 @@ import { closeCamera, openTorchCamera, recordPattern } from '../lib/camera'
 import type { Answer } from './CheckAnswer'
 
 type Guide = { left: number; right: number; top: number; bottom: number }
-type Check = { id: string; pattern: number[]; slot_ms: number }
+export type Check = { id: string; pattern: number[]; slot_ms: number }
 type Stage = 'opening' | 'ready' | 'recording' | 'checking' | 'problem'
 
 const percent = (part: number) => `${part * 100}%`
 
 /** Full-screen camera with guides. Asks for a new torch pattern each time, records it and sends the video. */
-export function Camera({ plan, onAnswer, onClose }: { plan: { width_m: number; max_gap_m: number }; onAnswer: (a: Answer) => void; onClose: () => void }) {
+export function Camera({ ask, onAnswer, onClose }: { ask: () => Promise<Check>; onAnswer: (a: Answer) => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const stream = useRef<MediaStream | null>(null)
@@ -71,7 +71,7 @@ export function Camera({ plan, onAnswer, onClose }: { plan: { width_m: number; m
     if (!stream.current) return
     try {
       // A fresh pattern for every recording, so an old video can't be used.
-      const check = await call<Check>('/night-checks/practice', plan)
+      const check = await ask()
       setSeconds((check.pattern.length * check.slot_ms) / 1000)
       setStage('recording')
       const recording = await recordPattern(stream.current, check.pattern, check.slot_ms, closed.current.signal)

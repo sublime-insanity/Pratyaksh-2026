@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Icon } from '../components/Icon'
 import { call } from '../lib/api'
+import { findSpot, type Spot } from '../lib/place'
 import { shrinkPhoto } from '../lib/photo'
 
 const KINDS = [
@@ -23,20 +24,6 @@ function photoCheck(kind: string, seen: Seen) {
   return `The photo check sees ${SEEN[seen]} in your picture. Your own answer is kept as well.`
 }
 
-type Spot = { latitude: number; longitude: number; accuracy: number }
-
-function findSpot(): Promise<Spot> {
-  return new Promise((done, failed) => {
-    if (!window.isSecureContext || !navigator.geolocation) return failed(new Error('This browser can’t share your location here. Describe the place instead.'))
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => done({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }),
-      (error) => failed(new Error(error.code === error.PERMISSION_DENIED
-        ? 'Location is switched off for this page. Allow it in your browser, or describe the place instead.'
-        : 'Your location couldn’t be found. Try again outdoors, or describe the place instead.')),
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
-    )
-  })
-}
 
 export function Report() {
   const [photo, setPhoto] = useState<File | null>(null)

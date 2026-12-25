@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import { Icon, type IconName } from './components/Icon'
 import { ServerWarning } from './components/ServerWarning'
+import { AddSite } from './pages/AddSite'
 import { ControlRoom } from './pages/ControlRoom'
 import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
@@ -22,7 +23,7 @@ export function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0)
-    const page = PAGES.find((p) => p.to === pathname)
+    const page = PAGES.find((p) => p.to === pathname || (p.to !== '/' && pathname.startsWith(`${p.to}/`)))
     document.title = page && page.to !== '/' ? `${page.label} | Pratyaksh` : 'Pratyaksh'
   }, [pathname])
 
@@ -49,7 +50,9 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path="/report" element={<Report />} />
           <Route path="/record" element={<Record />} />
+          <Route path="/record/:recordKey" element={<Record />} />
           <Route path="/control" element={<ControlRoom />} />
+          <Route path="/control/new" element={<AddSite />} />
           <Route path="/map" element={<RiderMap />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -1,6 +1,7 @@
 """Night checks from a phone: ask for a pattern, send the video, get the answer."""
 
-from datetime import datetime, timedelta, timezone
+import sqlite3
+from datetime import datetime, timedelta
 from threading import BoundedSemaphore
 from typing import Annotated
 
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from .nightcheck import Outcome, Plan, check_video, new_pattern
 from .nightcheck.pattern import SLOT_SECONDS
+from .sites import describe
 from .store import Store
 
 router = APIRouter(prefix="/api/night-checks")
@@ -40,12 +42,38 @@ def guide_box() -> dict[str, float]:
 @router.post("/practice", status_code=201)
 def ask_for_practice_check(plan: PracticePlan, request: Request) -> dict:
     pattern = new_pattern()
-    check_id = _store(request).ask_for_check(pattern, plan.width_m, plan.max_gap_m, practice=True)
-    return {
-        "id": check_id,
-        "pattern": pattern,
-        "slot_ms": round(SLOT_SECONDS * 1000),
-    }
+    return _asked(_store(request).ask_for_check(pattern, plan.width_m, plan.max_gap_m), pattern)
+
+
+@router.get("/for/{record_key}")
+def site_for_crew(record_key: str, request: Request) -> dict:
+    """What the crew sees when they open their site's link."""
+    store = _store(request)
+    site = _open_site(store, record_key)
+    tonight = describe(store, site)
+    return {key: tonight[key] for key in ("name", "width_m", "max_gap_m", "due", "status", "says", "example")}
+
+
+@router.post("/for/{record_key}", status_code=201)
+def ask_for_site_check(record_key: str, request: Request) -> dict:
+    """The width and gap come from the engineer's record, never from the phone."""
+    store = _store(request)
+    site = _open_site(store, record_key)
+    pattern = new_pattern()
+    return _asked(store.ask_for_check(pattern, site["width_m"], site["max_gap_m"], site["id"]), pattern)
+
+
+def _asked(check_id: str, pattern: tuple[int, ...]) -> dict:
+    return {"id": check_id, "pattern": pattern, "slot_ms": round(SLOT_SECONDS * 1000)}
+
+
+def _open_site(store: Store, record_key: str) -> sqlite3.Row:
+    site = store.site_for_crew(record_key)
+    if site is None:
+        raise HTTPException(404, "This link doesn’t match any road work. Ask the engineer for a new one.")
+    if site["closed"]:
+        raise HTTPException(410, "This road work is closed, so it needs no more night checks.")
+    return site
 
 
 @router.post("/{check_id}/video")
@@ -54,7 +82,7 @@ def send_video(check_id: str, video: Annotated[UploadFile, File()], request: Req
     check = store.find_check(check_id)
     if check is None:
         raise HTTPException(404, "This check doesn’t exist. Start again.")
-    if datetime.now(timezone.utc) - datetime.fromisoformat(check["asked_at"]) > PATTERN_LASTS:
+    if store.clock() - datetime.fromisoformat(check["asked_at"]) > PATTERN_LASTS:
         raise HTTPException(410, "This torch pattern has run out. Start again.")
     if not store.claim_check(check_id):
         raise HTTPException(409, "A video was already sent for this check. Start again.")

@@ -7,14 +7,20 @@ from typing import Annotated
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, StringConstraints
 
+from .access import engineers_only
+from .clock import night_of
+from .danger import level, report_points
 from .hazards import look_for_hazard
 from .store import Store
 
 router = APIRouter(prefix="/api/reports")
 
 LONGEST_SIDE = 1600
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
 
 
 class Kind(StrEnum):
@@ -78,3 +84,65 @@ def check_photo(store: Store, report_id: str, image: np.ndarray) -> str:
     except Exception:
         logging.getLogger(__name__).exception("the photo check failed for report %s", report_id)
         return "not_sure"
+
+
+# --- For engineers ---
+
+
+class Decision(BaseModel):
+    officer: Name
+
+
+class Dismissal(Decision):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
+
+
+@router.get("", dependencies=[Depends(engineers_only)])
+def list_reports(request: Request) -> list[dict]:
+    store: Store = request.app.state.store
+    found = []
+    for r in store.open_reports():
+        points = report_points(r["kind"], r["status"] == "confirmed")
+        found.append({
+            **{key: r[key] for key in ("id", "kind", "latitude", "longitude", "accuracy_m", "place", "note", "status", "received_at", "seen")},
+            "example": bool(r["example"]),
+            "photo": f"/api/reports/{r['id']}/photo",
+            "level": level(points),
+            "points": points,
+        })
+    return sorted(found, key=lambda r: -sum(p for p, _ in r["points"]))
+
+
+@router.get("/{report_id}/photo")
+def report_photo(report_id: str, request: Request) -> FileResponse:
+    """The long random id is only given to engineers, so it also protects the photo."""
+    path = request.app.state.store.folder / "reports" / f"{report_id}.jpg"
+    if not report_id.isalnum() or not path.is_file():
+        raise HTTPException(404, "No photo for this report")
+    return FileResponse(path)
+
+
+@router.post("/{report_id}/confirm", dependencies=[Depends(engineers_only)])
+def confirm(report_id: str, decision: Decision, request: Request) -> dict:
+    return _move(request, report_id, ["reported"], "confirmed", decision.officer)
+
+
+@router.post("/{report_id}/dismiss", dependencies=[Depends(engineers_only)])
+def dismiss(report_id: str, dismissal: Dismissal, request: Request) -> dict:
+    """Only for reports nobody confirmed. A confirmed hazard ends with proof of the fix."""
+    return _move(request, report_id, ["reported"], "dismissed", dismissal.officer, dismissal.reason)
+
+
+@router.post("/{report_id}/fixed", dependencies=[Depends(engineers_only)])
+def fixed(report_id: str, officer: Annotated[Name, Form()], photo: Annotated[UploadFile, File()], request: Request) -> dict:
+    picture, _ = clean_photo(photo.file.read())
+    answer = _move(request, report_id, ["confirmed"], "fixed", officer)
+    (request.app.state.store.folder / "fixes" / f"{report_id}.jpg").write_bytes(picture)
+    return answer
+
+
+def _move(request: Request, report_id: str, before: list[str], after: str, officer: str, note: str = "") -> dict:
+    store: Store = request.app.state.store
+    if not store.move_report(report_id, before, after, officer, night_of(store.clock()), note):
+        raise HTTPException(409, "This report has already changed. Load the page again.")
+    return {"status": after}

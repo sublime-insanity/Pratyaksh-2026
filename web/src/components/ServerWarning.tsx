@@ -6,6 +6,7 @@ const GIVE_UP_AFTER_MS = 8_000
 /** Tells people when the page may be out of date. Silence must never look like good news. */
 export function ServerWarning() {
   const [lost, setLost] = useState(false)
+  const [demo, setDemo] = useState(false)
 
   useEffect(() => {
     let stopped = false
@@ -13,7 +14,9 @@ export function ServerWarning() {
       let ok = false
       try {
         const response = await fetch('/api/health', { signal: AbortSignal.timeout(GIVE_UP_AFTER_MS), cache: 'no-store' })
-        ok = response.ok && (await response.json()).status === 'ok'
+        const answer = await response.json()
+        ok = response.ok && answer.status === 'ok'
+        if (!stopped) setDemo(answer.demo === true)
       } catch {
         ok = false
       }
@@ -32,6 +35,8 @@ export function ServerWarning() {
   }, [])
 
   return (
+    <>
+    {demo && <p className="demo"><span className="wrap">Demo with example data. The clock started at 9:30 pm.</span></p>}
     <div role="alert">
       {lost && (
         <p className="warning">
@@ -39,5 +44,6 @@ export function ServerWarning() {
         </p>
       )}
     </div>
+    </>
   )
 }

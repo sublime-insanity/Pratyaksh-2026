@@ -1,6 +1,7 @@
 #!/bin/sh
 # ./run.sh        build and open to this computer only
 # ./run.sh phone  same, and also open to phones on your Wi-Fi (needed for the camera)
+# ./run.sh demo   example sites with the clock set to 9:30 pm; add "phone" to open it to phones
 # ./run.sh dev    live reload while editing
 # ./run.sh test   run every check
 # ./run.sh examples  check four simulated night videos and explain each answer
@@ -9,6 +10,7 @@ set -eu
 cd "$(dirname "$0")"
 PORT="${PORT:-8000}"
 mode="${1:-start}"
+extra="${2:-}"
 
 need() { command -v "$1" >/dev/null || { echo "Pratyaksh needs $1. Please install it first."; exit 1; }; }
 need python3
@@ -23,13 +25,26 @@ case "$mode" in
   results) exec .venv/bin/python -m eval.night_checker final ;;
 esac
 
+# Demo data goes to a new temporary folder, so it never mixes with real records.
+if [ "$mode" = demo ] || [ "$extra" = demo ]; then
+  PRATYAKSH_DATA="$(mktemp -d "${TMPDIR:-/tmp}/pratyaksh-demo.XXXXXX")"
+  export PRATYAKSH_DATA PRATYAKSH_DEMO_CLOCK=21:30 PRATYAKSH_CODE="${PRATYAKSH_CODE:-example}"
+  [ "$mode" = demo ] && mode="${extra:-start}"
+  demo=yes
+fi
+
 need npm
 if ! cmp -s web/package-lock.json web/node_modules/installed.json; then
   npm --prefix web ci --no-fund --no-audit
   cp web/package-lock.json web/node_modules/installed.json
 fi
 
-serve() { host="$1"; shift; exec .venv/bin/python -m uvicorn server.app:app --host "$host" --port "$PORT" "$@"; }
+serve() {
+  host="$1"; shift
+  [ "${demo:-}" = yes ] && .venv/bin/python -m eval.demo
+  echo "Engineer code for the control room: $(.venv/bin/python -m server.access)"
+  exec .venv/bin/python -m uvicorn server.app:app --host "$host" --port "$PORT" "$@"
+}
 
 case "$mode" in
   start)
@@ -64,5 +79,5 @@ case "$mode" in
     npm --prefix web run build || { wait "$tests" || true; exit 1; }
     wait "$tests"
     npm --prefix web run test:pages ;;
-  *) echo "Use: ./run.sh [phone|dev|test|examples|results]"; exit 1 ;;
+  *) echo "Use: ./run.sh [phone|demo|dev|test|examples|results]"; exit 1 ;;
 esac

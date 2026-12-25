@@ -282,3 +282,63 @@ figcaption { margin-top: 0.375rem; color: #d3d3dc; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* Shared by the control room, crew page and map */
+h3 { margin: 0; font: 700 1.5rem/1.1 var(--sign); }
+h4 { margin: 0; font-size: 1.0625rem; }
+.link { padding: 0.625rem 0.75rem; background: #f1eff2; border-radius: 4px; overflow-wrap: anywhere; user-select: all; }
+.demo { max-width: none; padding-block: 0.5rem; background: #dfe7f5; color: var(--ink); }
+.demo .wrap { display: block; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
+.alarm { max-width: none; padding: 0.75rem 1rem; background: var(--red); color: #fff; font-size: 1.1875rem; font-weight: 700; }
+.mark.late { background: linear-gradient(90deg, var(--red) 50%, var(--green) 50%); }
+.mark.waiting { border: 2px dashed #85818a; }
+.mark.reported { background: var(--amber); }
+.mark.checked { background: #5a5b69; }
+.mark.reported, .mark.checked, .hazards .mark { display: grid; place-items: center; color: #fff; font-weight: 700; }
+.tag { display: inline-block; padding: 0.125rem 0.5rem; border: 2px solid currentColor; border-radius: 4px; font-size: 0.9375rem; font-weight: 700; }
+.tag.critical { border-color: var(--red); background: var(--red); color: #fff; }
+.tag.high { border-color: var(--red); color: var(--red-dark); }
+.tags { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.tonight { display: flex; align-items: center; gap: 0.625rem; font-size: 1.1875rem; }
+.assigned > * + * { margin-top: 1rem; }
+.page .wrap > section { margin-top: clamp(2.5rem, 6vw, 4rem); }
+
+.cards { display: grid; gap: 1.25rem; margin-top: 1.75rem; align-items: start; }
+.card { min-width: 0; padding: 1.125rem; border: 2px solid #c9c7cb; border-top: 8px solid #85818a; border-radius: 4px; }
+.card.critical, .card.high { border-top-color: var(--red); }
+.card > * + * { margin-top: 0.75rem; }
+.card-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 0.5rem 1rem; }
+.nights { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; }
+.nights li { display: grid; justify-items: center; gap: 0.125rem; font-size: 0.875rem; color: var(--mute); }
+summary { min-height: 2.75rem; display: list-item; padding-block: 0.625rem; font-weight: 700; cursor: pointer; }
+.more { display: grid; gap: 1.5rem; padding-top: 0.75rem; }
+.more > * { min-width: 0; }
+.more form > * + *, .more div > * + * { margin-top: 0.5rem; }
+.more img { display: block; max-width: 100%; max-height: 24rem; }
+.more figcaption { color: var(--mute); }
+.more .button { justify-self: start; }
+.log li + li { margin-top: 0.25rem; }
+
+.map-box { position: relative; }
+.map { height: clamp(18rem, 55dvh, 34rem); border-radius: 4px; background: #d9dbe0; z-index: 0; font: inherit; color: var(--ink); }
+.credit { display: flex; align-items: center; min-height: 2.75rem; font-size: 0.9375rem; color: inherit; }
+.map .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 1.5rem; }
+.map .leaflet-popup-close-button { width: 44px !important; height: 44px !important; line-height: 44px !important; }
+.map .leaflet-popup-content { margin: 1rem 2.75rem 1rem 1rem; font: 500 1rem/1.4 'Barlow', sans-serif; }
+.pin b { display: grid; place-items: center; width: 34px; height: 34px; margin: 5px; border: 3px solid #fff; border-radius: 50%; background: var(--red); color: #fff; font-size: 1.25rem; box-shadow: 0 1px 4px #0009; }
+.pin.reported b { background: var(--amber); }
+.pin.checked b { background: #5a5b69; }
+.map-split { display: grid; gap: 1.5rem; margin-top: 1.5rem; }
+.map-split > * { min-width: 0; }
+.hazards { margin-top: 1rem; }
+.hazards li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 0.875rem; padding-block: 0.875rem; border-top: 1px solid var(--night-line); }
+.hazards p { color: #d3d3dc; }
+
+@media (min-width: 62rem) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .map-split { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 2.5rem; }
+}
+
+.actions + .aside { margin-top: 0.75rem; }
+[role='alert'] > .alarm, [role='alert'] > .problem { margin-top: 1rem; }

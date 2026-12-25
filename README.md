@@ -7,8 +7,33 @@ If no proof arrives, the site is treated as dangerous.
 
 Built for the Road Safety Hackathon 2027, theme 2: Protecting Two-Wheeler Riders and Pedestrians.
 
-**Status: in progress.** These work: practice night checks from the web page, and hazard reports with a photo and
-location, checked by a small pothole model. These are not built yet: site records, alerts, the control room and the map.
+**Status: working prototype.** One full path runs: an engineer registers a road work, its crew records a night check, a
+missed or failed check raises an alert, and the rider map warns people. It has been tested with simulated videos and a
+simulated camera, not yet at a real road work.
+
+## What already exists, and what this adds
+
+Governments already track road works. The systems we looked at record permission, progress or spending.
+**We found none that asks for proof, every night, that riders can see the site.**
+
+| System | What it does | How often it looks at an open site |
+|---|---|---|
+| [GBA Naksha](https://www.thehindu.com/news/cities/bangalore/gba-naksha-citizens-can-now-track-road-works-public-spending-in-bengaluru/article71818936.ece), Bengaluru (December 2026) | Public map of road works, costs and contractors. Each excavation stays marked until the road is restored | Photos and videos every week or every 15 days |
+| [Bhubaneswar Municipal Corporation's portal](https://cms.bhubaneswarone.in/uploadDocuments/Notice/Notice20260311_153847.pdf) (order of March 2026) | The only way to apply to cut a road. Asks for the location, purpose, duration and restoration plan | The order gives no schedule, and doesn't mention barriers or night checks |
+| [Call Before u Dig](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2238236), national | Helps diggers avoid buried cables and pipes | Used before digging |
+| [NHAI DataLake 3.0](https://play.google.com/store/apps/details?id=com.digitalindiacorporation.datalake), national highways | Inspections, defects and construction progress, with location tracking | Its app listing doesn't mention a night visibility check |
+| **Pratyaksh** | Checks that reflectors shine back across the site | **Every night, by a deadline. No proof raises an alert** |
+
+This comes from news reports, official notices and an app listing read in December 2026, not from using these systems.
+Departments may also have internal tools we couldn't see.
+
+**The need has been named officially.** After a motorcyclist died in a pit dug for sewer work in Delhi in February 2026,
+the water board's inquiry [recommended mandatory daily reports](https://dailypioneer.com/delhi/biker-death-djb-inquiry-finds-safety-lapses)
+from site engineers on safety arrangements. We don't know how far that has been put into practice.
+
+**Pratyaksh is meant to sit beside these systems, not replace them.** A permit portal already knows where the digging is and
+how long it will last, so approved permits could become Pratyaksh sites. That link isn't built yet: today an engineer adds
+each site by hand.
 
 ## Run it
 
@@ -23,11 +48,14 @@ Then open http://localhost:8000.
 | Command | What it does |
 |---|---|
 | `./run.sh` | Builds and opens to this computer only |
+| `./run.sh demo` | Opens with example sites and the clock at 9:30 pm. The engineer code is `example` |
 | `./run.sh phone` | Opens to phones on the same Wi-Fi, and prints the address |
 | `./run.sh dev` | Reloads as you edit |
 | `./run.sh test` | Runs every check (needs Google Chrome) |
 | `./run.sh examples` | Checks four simulated night videos and explains each answer |
 | `./run.sh results` | Measures the night checker again (takes several minutes) |
+
+To show the demo on a phone, use `./run.sh phone demo`. Demo data goes to a temporary folder and never mixes with real records.
 
 ### On a phone
 
@@ -36,6 +64,36 @@ warns about it once: choose Advanced, then continue. The night check needs a bro
 on, such as Chrome on most Android phones. The page says so if yours can't. Hazard reports don't need a torch.
 
 Videos, photos and the database stay in `data/local/` on the computer running the server, and are never committed.
+
+## How it works
+
+1. **An engineer registers the road work** in the control room: where it is, how wide, how deep, the widest gap allowed
+   between reflectors, and tonight's deadline.
+2. **The crew gets a link** for that site. It opens the night check with the engineer's numbers already set.
+3. **Each night the site must prove itself.** The status is worked out afresh every time someone looks:
+
+   | Status | When | Rider map |
+   |---|---|---|
+   | Proven tonight | A clear pass before the deadline, and no fail after it | Road work, take care |
+   | Not proven yet | The deadline hasn't passed | Warning |
+   | No proof | Nothing clear arrived in time | Warning, and an alert |
+   | Failed | The video shows a stretch riders can't see | Warning, and an alert |
+   | Late | A good video came after the deadline | Warning, and an alert |
+   | Excused | An officer let the night go, with a name and reason | Warning |
+
+4. **Written rules rank the sites.** Points come from tonight's status, depth, position, lighting and missed nights, and each
+   point is shown with its reason. The photo model has no say. The points are our own starting values, not from a road standard.
+5. **A warning ends only with proof.** Closing a site, or marking a confirmed hazard as fixed, needs a photo of the
+   finished road and an engineer's name.
+
+The rider map can also speak a warning when a hazard is within 300 m, while the page stays open.
+
+**What it doesn't do yet**
+- **Alerts only show in the control room.** It sends no SMS, WhatsApp message or email.
+- **Engineers share one code and type their own name.** A real rollout needs a login for each person. The server prints the
+  code when it starts.
+- **Anyone with a crew link can record for that site,** and the video doesn't prove where it was filmed.
+- **The map pictures come from OpenStreetMap,** so they need internet. The list beside the map doesn't.
 
 ## The night checker
 
@@ -169,10 +227,12 @@ different numbers.
 | Folder | Contents |
 |---|---|
 | `server/` | The API, which also serves the web app |
+| `server/nights.py` | Decides whether a night is proven |
+| `server/danger.py` | The written rules that rank sites |
 | `server/nightcheck/` | The night checker, one file per question |
 | `server/hazards/` | The pothole model and the code that runs it |
 | `model/` | Training for the pothole model |
-| `eval/` | The video simulator, examples and measurements |
+| `eval/` | The video simulator, demo data, examples and measurements |
 | `web/` | The web app, one set of pages for phone and desktop |
 | `web/layout-tests/` | Browser checks: every page on eleven screen sizes, and recording and reporting with a simulated camera |
 | `tests/` | Server and night checker checks |

@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test'
-import { layoutProblems, SCREENS } from './problems'
+import { expect, layoutProblems, SCREENS, test } from './problems'
 
 const PAGES = ['/', '/report', '/record', '/control', '/map', '/no-such-page']
 
@@ -63,7 +62,7 @@ test('losing the server shows a warning, and the page still fits', async ({ page
   await page.setViewportSize({ width: 320, height: 568 })
   await page.route('**/api/health', (route) => route.abort())
   await page.goto('/map')
-  await expect(page.getByRole('alert')).toContainText('treat every road work as dangerous')
+  await expect(page.getByRole('alert').first()).toContainText('treat every road work as dangerous')
   expect(await layoutProblems(page)).toEqual([])
 })
 

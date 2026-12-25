@@ -1,7 +1,6 @@
 """Pratyaksh server: answers the API and serves the built web app."""
 
 import os
-from datetime import datetime, timezone
 from pathlib import Path
 
 # Must be set before OpenCV loads. Refuses pictures that unpack to an enormous size.
@@ -10,7 +9,9 @@ os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(80_000_000))
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import checks, reports
+from . import checks, reports, rider_map, sites
+from .access import engineer_code
+from .clock import Clock, clock_from_settings, real_clock
 from .store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,9 +20,11 @@ DATA = Path(os.environ.get("PRATYAKSH_DATA", ROOT / "data" / "local"))
 MOST_BYTES = 60_000_000
 
 
-def create_app(web_build: Path = WEB_BUILD, data: Path = DATA) -> FastAPI:
+def create_app(web_build: Path = WEB_BUILD, data: Path = DATA, clock: Clock = real_clock) -> FastAPI:
     app = FastAPI(title="Pratyaksh")
-    app.state.store = Store(data)
+    app.state.store = Store(data, clock)
+    app.state.code = engineer_code(data)
+    demo = "PRATYAKSH_DEMO_CLOCK" in os.environ
     web_build = web_build.resolve()
 
     @app.middleware("http")
@@ -36,10 +39,12 @@ def create_app(web_build: Path = WEB_BUILD, data: Path = DATA) -> FastAPI:
 
     app.include_router(checks.router)
     app.include_router(reports.router)
+    app.include_router(sites.router)
+    app.include_router(rider_map.router)
 
     @app.get("/api/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "time": datetime.now(timezone.utc).isoformat()}
+    def health() -> dict[str, str | bool]:
+        return {"status": "ok", "time": app.state.store.now(), "demo": demo}
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST"], include_in_schema=False)
     def unknown_api(path: str) -> None:
@@ -62,4 +67,4 @@ def create_app(web_build: Path = WEB_BUILD, data: Path = DATA) -> FastAPI:
     return app
 
 
-app = create_app()
+app = create_app(clock=clock_from_settings())

@@ -1,4 +1,25 @@
-import type { Page } from '@playwright/test'
+import { test as base, type Page } from '@playwright/test'
+
+export { expect, type Page } from '@playwright/test'
+
+/** Runs on example data, with the clock at 9:30 pm. */
+export const DEMO = 'http://127.0.0.1:8124'
+export const CODE = 'layout-test'
+
+/** Tests never ask the real map service for pictures. */
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await context.route('https://tile.openstreetmap.org/**', (route) => route.abort())
+    await use(context)
+  },
+})
+
+export async function enterControlRoom(page: Page, path = '/control') {
+  await page.goto(DEMO + path)
+  await page.getByLabel('Your name').fill('A. Das')
+  await page.getByLabel('Engineer code').fill(CODE)
+  await page.getByRole('button', { name: 'Open the control room' }).click()
+}
 
 /** Everything a person could miss: sideways scrolling, cut-off text, tiny buttons, hidden controls. */
 export async function layoutProblems(page: Page, inside = 'body') {
@@ -10,16 +31,16 @@ export async function layoutProblems(page: Page, inside = 'body') {
     const width = document.documentElement.clientWidth
     if (document.documentElement.scrollWidth > width) found.push(`page scrolls sideways: ${document.documentElement.scrollWidth} > ${width}`)
 
-    for (const e of root.querySelectorAll('h1, h2, p, a, button, strong, span, dt, dd, li, label, legend, input, select, textarea, img, video, figcaption')) {
-      if (e.matches('.skip')) continue
+    for (const e of root.querySelectorAll('h1, h2, h3, h4, p, summary, a, button, strong, span, dt, dd, li, label, legend, input, select, textarea, img, video, figcaption')) {
+      if (e.matches('.skip') || e.closest('.leaflet-pane')) continue // map pictures are cut to the map's edge on purpose
       const box = e.getBoundingClientRect()
       if (!box.width || !box.height) continue
       if (box.left < -0.5 || box.right > width + 0.5) found.push(`off the side: ${name(e)}`)
       if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') found.push(`text cut off: ${name(e)}`)
     }
 
-    for (const e of root.querySelectorAll('a, button, input, select, textarea')) {
-      if (e.matches('.skip')) continue
+    for (const e of root.querySelectorAll('a, button, input, select, textarea, summary')) {
+      if (e.matches('.skip') || !e.getBoundingClientRect().width) continue
       const size = e.getBoundingClientRect()
       if (size.height < 44 || size.width < 44) found.push(`too small to tap: ${name(e)}`)
       e.scrollIntoView({ block: 'center' })

@@ -20,7 +20,9 @@ export function CheckAnswer({ answer, onAgain }: { answer: Answer; onAgain: () =
     <section className="answer" aria-labelledby="answer-title">
       <h2 id="answer-title"><span className={`mark ${mark}`} aria-hidden="true" />{title}</h2>
       <p>{answer.message}</p>
-      {answer.practice && <p className="aside">This was a practice check. It isn’t proof for any road work, and it never means a site is safe.</p>}
+      <p className="aside">{answer.practice
+        ? 'This was a practice check. It isn’t proof for any road work, and it never means a site is safe.'
+        : 'This answer is saved for this road work, and the engineer can see it. It never means the site is safe.'}</p>
       <button type="button" className="button" onClick={onAgain}>Record again</button>
       {answer.picture && (
         <div className="panels">

@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from 'react'
-import { Camera } from '../components/Camera'
+import { useEffect, useState, type FormEvent } from 'react'
+import { useParams } from 'react-router'
+import { Camera, type Check } from '../components/Camera'
 import { CheckAnswer, type Answer } from '../components/CheckAnswer'
+import { STATUSES, type Status } from '../components/Statuses'
+import { call, NoAnswer } from '../lib/api'
 
 const STEPS = [
   { title: 'Wait until dark', text: 'A daytime video can’t show what riders see at night.' },
@@ -8,13 +11,28 @@ const STEPS = [
   { title: 'Hold still while the torch blinks', text: 'The pattern changes every time, so an old video won’t pass.' },
 ]
 
+type Assigned = { name: string; width_m: number; max_gap_m: number; status: Status; says: string; example: boolean }
+
 export function Record() {
+  const { recordKey } = useParams()
+  const [site, setSite] = useState<Assigned | null>(null)
+  const [linkProblem, setLinkProblem] = useState<Error | null>(null)
+  const [tries, setTries] = useState(0)
   const [width, setWidth] = useState('3')
   const [gap, setGap] = useState('1')
   const [problem, setProblem] = useState('')
   const [filming, setFilming] = useState(false)
   const [answer, setAnswer] = useState<Answer | null>(null)
   const plan = { width_m: Number(width), max_gap_m: Number(gap) }
+
+  useEffect(() => {
+    setSite(null)
+    setLinkProblem(null)
+    if (!recordKey) return
+    let left = false
+    call<Assigned>(`/night-checks/for/${recordKey}`).then((s) => !left && setSite(s), (e) => !left && setLinkProblem(e))
+    return () => { left = true }
+  }, [recordKey, answer, tries])
 
   function start(event: FormEvent) {
     event.preventDefault()
@@ -30,9 +48,25 @@ export function Record() {
           <h1>Record tonight’s proof</h1>
           {answer ? (
             <CheckAnswer answer={answer} onAgain={() => { setAnswer(null); setFilming(true) }} />
+          ) : recordKey ? (
+            linkProblem ? (
+              <>
+                <p role="alert" className="problem">{linkProblem.message}</p>
+                {linkProblem instanceof NoAnswer && <button type="button" className="button" onClick={() => setTries(tries + 1)}>Try again</button>}
+              </>
+            ) : site ? (
+              <section className="assigned" aria-labelledby="site-title">
+                <h2 id="site-title">{site.name}</h2>
+                {site.example && <p className="tag">Example</p>}
+                <p className="tonight"><span className={`mark ${site.status}`} aria-hidden="true" /><strong>{STATUSES.find((s) => s.mark === site.status)!.name}</strong></p>
+                <p>{site.says}</p>
+                <p>Fit about {site.width_m} m of barriers in the picture. No gap may be wider than {site.max_gap_m} m.</p>
+                <button type="button" className="button" onClick={() => setFilming(true)}>Open the camera</button>
+              </section>
+            ) : <p>Finding your road work…</p>
           ) : (
             <>
-              <p>No road work is assigned to you yet. Until then you can try a practice check on anything reflective, such as number plates or safety vests in a dark place.</p>
+              <p>Recording for a real road work? Open the link the engineer sent you. Here you can try a practice check on anything reflective, such as number plates or safety vests in a dark place.</p>
               <form className="form" onSubmit={start}>
                 <div className="pair">
                   <label className="field">
@@ -63,7 +97,7 @@ export function Record() {
           </ol>
         </section>
       </div>
-      {filming && <Camera plan={plan} onAnswer={(a) => { setAnswer(a); setFilming(false) }} onClose={() => setFilming(false)} />}
+      {filming && <Camera ask={() => (recordKey ? call<Check>(`/night-checks/for/${recordKey}`, {}) : call<Check>('/night-checks/practice', plan))} onAnswer={(a) => { setAnswer(a); setFilming(false) }} onClose={() => setFilming(false)} />}
     </div>
   )
 }
