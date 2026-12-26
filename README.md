@@ -5,7 +5,8 @@
 *Pratyaksh* is Sanskrit for "before the eyes". In Indian philosophy, *pratyaksha* is knowledge gained by direct
 perception. The system works the same way: a site counts as proven only when a camera has seen it, tonight.
 
-Built for the Road Safety Hackathon 2027, theme 2: Protecting Two-Wheeler Riders and Pedestrians.
+By **Trishanu Mazumdar**, International Institute of Information Technology, Bangalore. A solo entry for the Road Safety Hackathon 2027,
+theme 2: Protecting Two-Wheeler Riders and Pedestrians.
 
 [Method](#the-night-checker) · [Results](#results) · [Limits](#limits) · [Field trial](#proposed-field-trial) · [Run it](#run-it) · [References](#references)
 
@@ -47,7 +48,7 @@ Every number in this table comes from a script in this repository. All the video
 [[4]](#references). Yet when a motorcyclist died in a pit dug for sewer work in Delhi in February 2026, the water board's inquiry
 found inadequate barricading and [recommended mandatory daily reports](https://dailypioneer.com/delhi/biker-death-djb-inquiry-finds-safety-lapses).
 
-We looked at four systems that already track road works. **None that we found asks for proof, every night, that riders can see the site.**
+I looked at four systems that already track road works. **None that I found asks for proof, every night, that riders can see the site.**
 
 | System | What it does | How often it looks at an open site |
 |---|---|---|
@@ -58,7 +59,7 @@ We looked at four systems that already track road works. **None that we found as
 | **Pratyaksh** | Checks that reflectors shine back across the site | **Every night, by a deadline** |
 
 This comes from news reports, official notices and an app listing read in December 2026, not from using these systems.
-Departments may have internal tools we couldn't see. Pratyaksh is meant to sit beside these systems, not replace them.
+Departments may have internal tools I couldn't see. Pratyaksh is meant to sit beside these systems, not replace them.
 
 ## Design principles
 
@@ -190,7 +191,7 @@ The last step is plain arithmetic, so every answer can be explained. The enginee
 *Simulated videos. Left: torch off. Middle: torch on. Right: what shone back, with problems in red. Top: a full row of reflectors.
 Middle: a lamp standing where a barrier is missing. Bottom: painted barriers with no reflectors.*
 
-Finding reflectors by comparing torch-on and torch-off pictures is an established method, not our invention. Using it as nightly proof at road works is our idea.
+Finding reflectors by comparing torch-on and torch-off pictures is an established method, not my invention. Using it as nightly proof at road works is the new idea here.
 
 ## From proof to warning
 
@@ -236,7 +237,7 @@ stateDiagram-v2
 
 Here $`s_{\text{status}}`$ is 50 for failed or no proof, 35 for late, 30 for excused and 15 for waiting. $`s_{\text{depth}}`$ is 15 from 1 m deep and 10 from 30 cm. $`m`$ is the number of
 missed nights before tonight. From 70 a site is critical, from 45 high, and below that "watch". There is no "safe" level. These points
-are our own starting values, not from a road standard. A department should set its own.
+are my own starting values, not from a road standard. A department should set its own.
 
 ### Warning the rider in time
 
@@ -298,11 +299,11 @@ The test uses 280 simulated videos of 14 kinds, 20 of each. None was used while 
 | - an old video sent again | 0 of 20 | 19 of 20 | 19 of 20 |
 
 With 0 of 220, the exact (Clopper-Pearson) 95% range for the wrong-pass rate is 0% to 1.7%. For good sites passing, it is 77% to 95%. **These ranges cover chance
-within our simulator only.** They say nothing about how a real road differs from it.
+within this simulator only.** They say nothing about how a real road differs from it.
 
 ### What each part adds
 
-We switched off one part at a time and ran the same 280 videos.
+I switched off one part at a time and ran the same 280 videos.
 
 | Part switched off | Good sites passed (of 60) | Good sites wrongly failed | Bad videos wrongly passed (of 220) |
 |---|---|---|---|
@@ -313,7 +314,7 @@ We switched off one part at a time and ran the same 280 videos.
 | Comparison with the road | 56 | 0 | **1** |
 | Guard against steady lamps | 53 | 0 | 0 |
 
-Two results go against us. The comparison with the road costs three good sites to stop one bad one. We kept it because a wrong pass is the
+Two results go against the design. The comparison with the road costs three good sites to stop one bad one. I kept it because a wrong pass is the
 dangerous mistake. **The lamp guard made no difference on these videos.** The pattern test already rejects lamps, so the guard is only a second line of defence, not a proven gain.
 
 ### Pothole model, on photos it never saw
@@ -368,7 +369,7 @@ are the ones crews already carry, and everything is built on open-source softwar
 
 **What the results don't show**
 - **The videos are simulated.** They show that the method works as designed. The brightness limits may need to change after testing with real phones at real road works.
-- **We have no evidence yet that Pratyaksh prevents crashes.** Visibility is one cause among several. On NH-8, nearly 95% of fatal work-zone crashes involved another vehicle [[2]](#references).
+- **There is no evidence yet that Pratyaksh prevents crashes.** Visibility is one cause among several. On NH-8, nearly 95% of fatal work-zone crashes involved another vehicle [[2]](#references).
 - **The pothole model hasn't been tested on Indian phone photos, or at night.** It can't recognise open manholes or judge depth.
 
 **What still fools the checker**
@@ -389,7 +390,7 @@ are the ones crews already carry, and everything is built on open-source softwar
 
 Evidence from other fields shaped the design. **None of these studies tested Pratyaksh.**
 
-| Way to get around it | What research found | Our answer | Status |
+| Way to get around it | What research found | Pratyaksh's answer | Status |
 |---|---|---|---|
 | Send an old video | India's rural jobs scheme found [unrelated photos](https://www.thehindu.com/news/national/government-finds-mnrega-digital-attendance-system-is-riddled-with-holes/article69812135.ece) uploaded as proof | A new torch pattern each time | Built |
 | Get excused every night | Nurse monitoring in India lost its effect after 18 months, as officials excused more absences [[9]](#references) | An excused night still counts as not proven, with the officer's name | Built |
