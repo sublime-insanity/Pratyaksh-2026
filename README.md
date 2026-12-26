@@ -8,6 +8,8 @@ perception. The system works the same way: a site counts as proven only when a c
 By **Trishanu Mazumdar**, International Institute of Information Technology, Bangalore. An entry for the Road Safety Hackathon 2027,
 theme 2: Protecting Two-Wheeler Riders and Pedestrians.
 
+**[Watch the demo video](https://drive.google.com/file/d/12m0ahn4i-78sPjz4zRc51CdPZCE7nbQe/view)** (1 min 50 s) · **[Read the pitch deck](https://drive.google.com/file/d/11nMmN7TjJAM9y57f6LDezBd_ijWM6skA/view)** (10 slides) · [Download the code as a ZIP](https://drive.google.com/file/d/1gr8d1FROLjKSiVQGrgRTVOmps1LE1E__/view)
+
 [**Usage Guide**](#usage-walkthrough) · [Method](#the-night-checker) · [Results](#results) · [Limits](#limits) · [Field trial](#proposed-field-trial) · [Run it](#run-it) · [References](#references)
 
 ![The control room, a failed night check and the rider map](docs/screens.jpg)
@@ -20,7 +22,7 @@ failed check raises an alert, and the rider map warns people. It has been tested
 
 ## Summary
 
-A daytime inspection can't show what a rider sees at 10 pm. Pratyaksh asks each open road work for a six-second phone video every
+A daytime inspection can't show what a rider sees at 10 pm. Pratyaksh asks each open road work for an eight-second phone video every
 night. The phone's torch blinks in a pattern the server has just chosen at random. Reflectors send that light straight back, so
 they brighten in the same pattern. Lamps, headlights and plain paint don't pass the same test. The checker measures the widest
 stretch with no reflector and compares it with the limit an engineer set.
