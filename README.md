@@ -5,10 +5,10 @@
 *Pratyaksh* is Sanskrit for "before the eyes". In Indian philosophy, *pratyaksha* is knowledge gained by direct
 perception. The system works the same way: a site counts as proven only when a camera has seen it, tonight.
 
-By **Trishanu Mazumdar**, International Institute of Information Technology, Bangalore. A solo entry for the Road Safety Hackathon 2027,
+By **Trishanu Mazumdar**, International Institute of Information Technology, Bangalore. An entry for the Road Safety Hackathon 2027,
 theme 2: Protecting Two-Wheeler Riders and Pedestrians.
 
-[**Usage Guide**](#for-judges-try-it-in-five-minutes) · [Method](#the-night-checker) · [Results](#results) · [Limits](#limits) · [Field trial](#proposed-field-trial) · [Run it](#run-it) · [References](#references)
+[**Usage Guide**](#usage-walkthrough) · [Method](#the-night-checker) · [Results](#results) · [Limits](#limits) · [Field trial](#proposed-field-trial) · [Run it](#run-it) · [References](#references)
 
 ![The control room, a failed night check and the rider map](docs/screens.jpg)
 
@@ -323,6 +323,17 @@ It starts from ImageNet weights [[6]](#references) and is trained further on 5,3
 The 0.69 limit was chosen on separate tuning photos, so that "pothole" would be right about 90% of the time. The model is an 11 MB file and takes about a tenth
 of a second per photo on a laptop, with no graphics card or outside service.
 
+## Data
+
+| Data | Used for | Where it comes from |
+|---|---|---|
+| 280 simulated night videos of 14 kinds, plus 40 made to fool it | Testing the night checker | Made by `eval/simulate.py`. No real site was filmed |
+| 5,394 Indian road photos for training, 1,156 for testing | The pothole model | [RDD2022](https://figshare.com/articles/dataset/21431547) |
+| 1,334 Italian road photos for training, 286 for testing, and 102 phone photos for testing only | The pothole model | [Road Damage Dataset](https://zenodo.org/records/18528034) |
+| Example sites, nights and reports | The demo | Made by `eval/demo.py`, and labelled as examples in the app |
+
+The trained model is in the repository. The photos are not, because they are large. The [repository section](#repository) says how to download them. Licences are under [Credit](#credit).
+
 ## Results
 
 ### Night checker, against two simpler methods
@@ -475,7 +486,7 @@ in each group**. The 50%, 25% and 0.2 are assumptions, and Phase 1 exists to rep
 
 ## Run it
 
-New here? Start with [the five-minute tour](#for-judges-try-it-in-five-minutes). To use another port, put it first: `PORT=8010 ./run.sh demo`.
+New here? Start with [the five-minute tour](#usage-walkthrough). To use another port, put it first: `PORT=8010 ./run.sh demo`.
 
 | Command | What it does |
 |---|---|
@@ -551,6 +562,12 @@ data/local/train-venv/bin/python -m model.export wider
 The published model's first stage was interrupted when the disk filled up, then carried on. A new run will give slightly different numbers.
 
 </details>
+
+## Team
+
+| Who | Responsible for | Skills |
+|---|---|---|
+| **Trishanu Mazumdar**, second-year B.Tech CSE, International Institute of Information Technology, Bangalore | The idea, the safety rules, the prototype, testing, and the demo video and its narration | Python, React and computer vision |
 
 ## References
 
