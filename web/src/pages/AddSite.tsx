@@ -1,10 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { EngineerGate } from '../components/EngineerGate'
-import { Icon } from '../components/Icon'
-import { StreetMap, type Place } from '../components/Map'
+import { WhereIsIt, type Chosen } from '../components/WhereIsIt'
 import { call, type Engineer } from '../lib/api'
-import { findSpot } from '../lib/place'
 
 export function AddSite() {
   return <EngineerGate title="Add a road work">{(engineer) => <Form engineer={engineer} />}</EngineerGate>
@@ -12,23 +10,23 @@ export function AddSite() {
 
 function Form({ engineer }: { engineer: Engineer }) {
   const go = useNavigate()
-  const [place, setPlace] = useState<Place | null>(null)
-  const [placeProblem, setPlaceProblem] = useState('')
+  const [place, setPlace] = useState<Chosen | null>(null)
+  const [crewSends, setCrewSends] = useState(false)
   const [problem, setProblem] = useState('')
   const [saving, setSaving] = useState(false)
-  const pins = useMemo(() => (place ? [{ ...place, mark: 'silent', sign: '!', title: 'The road work is here' }] : []), [place])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const number = (name: string) => Number(form.get(name))
-    if (!place) return setProblem('Show where it is: tap the map or use your location.')
+    if (!crewSends && !place) return setProblem('Say where it is first: paste its location, use yours if you’re there, or let the crew send it.')
+    if (place && !place.sure) return setProblem('Tap the exact spot on the map first, so riders are warned in the right place.')
     if (number('max_gap_m') >= number('width_m')) return setProblem('The widest gap must be smaller than the width.')
     setProblem('')
     setSaving(true)
     try {
       await call('/sites', {
-        officer: engineer.name, name: form.get('name'), contractor: form.get('contractor'), latitude: place.latitude, longitude: place.longitude,
+        officer: engineer.name, name: form.get('name'), contractor: form.get('contractor'), latitude: place?.latitude, longitude: place?.longitude,
         width_m: number('width_m'), max_gap_m: number('max_gap_m'), depth_m: number('depth_m'), deadline: form.get('deadline'),
         in_lane: form.get('in_lane') === 'yes', lit: form.get('lit') === 'yes',
       })
@@ -42,14 +40,16 @@ function Form({ engineer }: { engineer: Engineer }) {
   return (
     <div className="page wrap">
       <h1>Add a road work</h1>
-      <p>From its first night, this site has to prove itself by the deadline. Until it does, riders are warned.</p>
+      <p>From its first night, this site has to prove itself by the deadline.</p>
       <form className="form split" onSubmit={save}>
-        <fieldset>
-          <legend>Where is it?</legend>
-          <StreetMap label="Tap the map to place the road work" pins={pins} onPick={setPlace} />
-          <button type="button" className="button outline" onClick={() => { setPlaceProblem(''); findSpot().then(setPlace, (e) => setPlaceProblem(e.message)) }}><Icon name="pin" />Use my location</button>
-          <p className="aside" aria-live="polite">{placeProblem || (place ? `Placed at ${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}.` : 'Zoom in and tap the exact spot.')}</p>
-        </fieldset>
+        {crewSends ? (
+          <fieldset>
+            <legend>Where is it?</legend>
+            <p><strong>The guard’s phone will send the location.</strong> After saving, send the crew their link. When they open it at the site, their location comes to you to confirm.</p>
+            <p className="problem">Until then, riders get no warning here.</p>
+            <div className="actions"><button type="button" className="button outline" onClick={() => setCrewSends(false)}>Give the location now instead</button></div>
+          </fieldset>
+        ) : <WhereIsIt chosen={place} onChoose={setPlace} onLeaveToCrew={() => { setPlace(null); setCrewSends(true) }} />}
         <div className="fields">
           <label className="field"><span>Name people will recognise</span><input name="name" required minLength={3} maxLength={120} autoComplete="off" /></label>
           <label className="field"><span>Contractor</span><input name="contractor" required minLength={2} maxLength={120} autoComplete="off" /></label>

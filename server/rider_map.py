@@ -16,7 +16,10 @@ def pins(request: Request) -> list[dict]:
     store: Store = request.app.state.store
     found = []
     for site in store.open_sites():
-        proven = describe(store, site)["status"] == Status.PROVEN
+        if site["place"] == "missing":
+            continue  # the control room says loudly that riders aren't warned here
+        # Nobody has checked a place the crew sent, so a good video can't calm that warning yet.
+        proven = site["place"] == "confirmed" and describe(store, site)["status"] == Status.PROVEN
         found.append({
             "what": site["name"],
             "state": "proven" if proven else "not_proven",

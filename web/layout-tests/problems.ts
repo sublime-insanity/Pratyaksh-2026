@@ -34,13 +34,13 @@ export async function layoutProblems(page: Page, inside = 'body') {
     for (const e of root.querySelectorAll('h1, h2, h3, h4, p, summary, a, button, strong, span, dt, dd, li, label, legend, input, select, textarea, img, video, figcaption')) {
       if (e.matches('.skip') || e.closest('.leaflet-pane')) continue // map pictures are cut to the map's edge on purpose
       const box = e.getBoundingClientRect()
-      if (!box.width || !box.height) continue
+      if (!e.checkVisibility() || !box.width || !box.height) continue // for example inside closed details
       if (box.left < -0.5 || box.right > width + 0.5) found.push(`off the side: ${name(e)}`)
       if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') found.push(`text cut off: ${name(e)}`)
     }
 
     for (const e of root.querySelectorAll('a, button, input, select, textarea, summary')) {
-      if (e.matches('.skip') || !e.getBoundingClientRect().width) continue
+      if (e.matches('.skip') || !e.checkVisibility() || !e.getBoundingClientRect().width) continue
       const size = e.getBoundingClientRect()
       if (size.height < 44 || size.width < 44) found.push(`too small to tap: ${name(e)}`)
       e.scrollIntoView({ block: 'center' })

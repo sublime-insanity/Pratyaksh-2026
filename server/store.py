@@ -41,8 +41,8 @@ CREATE TABLE IF NOT EXISTS sites (
     record_key TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     contractor TEXT NOT NULL,
-    latitude REAL NOT NULL,
-    longitude REAL NOT NULL,
+    latitude REAL,
+    longitude REAL,
     width_m REAL NOT NULL,
     max_gap_m REAL NOT NULL,
     deadline TEXT NOT NULL,
@@ -51,7 +51,9 @@ CREATE TABLE IF NOT EXISTS sites (
     lit INTEGER NOT NULL,
     example INTEGER NOT NULL,
     first_night TEXT NOT NULL,
-    closed INTEGER NOT NULL DEFAULT 0
+    closed INTEGER NOT NULL DEFAULT 0,
+    place TEXT NOT NULL DEFAULT 'confirmed',  -- 'missing', 'sent' by the crew, or 'confirmed' by an engineer
+    accuracy_m REAL  -- how well the crew's phone knew the place
 );
 -- Who did what, and when. Rows are only ever added.
 CREATE TABLE IF NOT EXISTS actions (
@@ -83,6 +85,21 @@ class Store:
                 for name, kind in columns.items():
                     if name not in have:
                         db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+            self._allow_sites_without_a_place(db)
+
+    def _allow_sites_without_a_place(self, db: sqlite3.Connection) -> None:
+        """Older databases insist on a location. SQLite can't relax that, so the sites are copied into a new table, all or nothing."""
+        columns = {row["name"]: row["notnull"] for row in db.execute("PRAGMA table_info(sites)")}
+        if not columns["latitude"]:
+            return
+        new_table = next(part for part in SCHEMA.split(";") if "TABLE IF NOT EXISTS sites" in part)
+        names = ", ".join(columns)
+        db.execute("BEGIN IMMEDIATE")
+        with db:
+            db.execute("ALTER TABLE sites RENAME TO older_sites")
+            db.execute(new_table)
+            db.execute(f"INSERT INTO sites ({names}) SELECT {names} FROM older_sites")
+            db.execute("DROP TABLE older_sites")
 
     def now(self) -> str:
         return self.clock().isoformat()
@@ -168,6 +185,18 @@ class Store:
 
     def site_for_crew(self, record_key: str) -> sqlite3.Row | None:
         return next(iter(self._all("SELECT * FROM sites WHERE record_key = ?", record_key)), None)
+
+    def place_site(self, site_id: str, latitude: float, longitude: float, accuracy_m: float | None, officer: str | None, night: date) -> bool:
+        """The crew's phone may send a place until an engineer confirms one. An engineer can always set it. False if it couldn't change."""
+        place, what, open_to = ("confirmed", "placed", "") if officer else ("sent", "located", " AND place != 'confirmed'")
+        with closing(self._open()) as db, db:
+            done = db.execute(
+                f"UPDATE sites SET latitude = ?, longitude = ?, accuracy_m = ?, place = ? WHERE id = ? AND closed = 0{open_to}",
+                (latitude, longitude, accuracy_m, place, site_id),
+            )
+            if done.rowcount:
+                self._add_action(db, site_id, what, officer or "the crew", night, f"{latitude:.6f}, {longitude:.6f}")
+            return done.rowcount == 1
 
     def close_site(self, site_id: str, officer: str, night: date) -> bool:
         with closing(self._open()) as db, db:

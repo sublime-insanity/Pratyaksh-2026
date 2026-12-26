@@ -4,6 +4,7 @@ import { Camera, type Check } from '../components/Camera'
 import { CheckAnswer, type Answer } from '../components/CheckAnswer'
 import { STATUSES, type Status } from '../components/Statuses'
 import { call, NoAnswer } from '../lib/api'
+import { findSpot } from '../lib/place'
 
 const STEPS = [
   { title: 'Wait until dark', text: 'A daytime video can’t show what riders see at night.' },
@@ -11,7 +12,7 @@ const STEPS = [
   { title: 'Hold still while the torch blinks', text: 'The pattern changes every time, so an old video won’t pass.' },
 ]
 
-type Assigned = { name: string; width_m: number; max_gap_m: number; status: Status; says: string; example: boolean }
+type Assigned = { name: string; width_m: number; max_gap_m: number; status: Status; says: string; example: boolean; place: 'missing' | 'sent' | 'confirmed' }
 
 export function Record() {
   const { recordKey } = useParams()
@@ -60,8 +61,13 @@ export function Record() {
                 {site.example && <p className="tag">Example</p>}
                 <p className="tonight"><span className={`mark ${site.status}`} aria-hidden="true" /><strong>{STATUSES.find((s) => s.mark === site.status)!.name}</strong></p>
                 <p>{site.says}</p>
-                <p>Fit about {site.width_m} m of barriers in the picture. No gap may be wider than {site.max_gap_m} m.</p>
-                <button type="button" className="button" onClick={() => setFilming(true)}>Open the camera</button>
+                {site.place !== 'confirmed' && <SendPlace recordKey={recordKey} sent={site.place === 'sent'} onSent={setSite} />}
+                {site.place !== 'missing' && (
+                  <>
+                    <p>Fit about {site.width_m} m of barriers in the picture. No gap may be wider than {site.max_gap_m} m.</p>
+                    <button type="button" className="button" onClick={() => setFilming(true)}>Open the camera</button>
+                  </>
+                )}
               </section>
             ) : <p>Finding your road work…</p>
           ) : (
@@ -98,6 +104,34 @@ export function Record() {
         </section>
       </div>
       {filming && <Camera ask={() => (recordKey ? call<Check>(`/night-checks/for/${recordKey}`, {}) : call<Check>('/night-checks/practice', plan))} onAnswer={(a) => { setAnswer(a); setFilming(false) }} onClose={() => setFilming(false)} />}
+    </div>
+  )
+}
+
+/** The guard is standing at the road work, so their phone knows where it is better than anyone in the office. */
+function SendPlace({ recordKey, sent, onSent }: { recordKey: string; sent: boolean; onSent: (site: Assigned) => void }) {
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
+
+  async function send() {
+    setSending(true)
+    setProblem('')
+    try {
+      const { latitude, longitude, accuracy } = await findSpot('ask the engineer to add the location')
+      onSent(await call<Assigned>(`/night-checks/for/${recordKey}/place`, { latitude, longitude, accuracy_m: accuracy }))
+    } catch (error) {
+      setProblem((error as Error).message)
+    }
+    setSending(false)
+  }
+
+  return (
+    <div className="send-place">
+      {sent
+        ? <p role="status"><strong>Location sent.</strong> Riders are now warned here. The engineer will check the pin.</p>
+        : <p><strong>First, show where this road work is.</strong> Stand right beside it, then send your phone’s location. It is sent once, only when you tap.</p>}
+      <button type="button" className={sent ? 'button quiet' : 'button'} disabled={sending} onClick={send}>{sending ? 'Finding you…' : sent ? 'Send it again' : 'Send this location'}</button>
+      {problem && <p role="alert" className="problem">{problem}</p>}
     </div>
   )
 }

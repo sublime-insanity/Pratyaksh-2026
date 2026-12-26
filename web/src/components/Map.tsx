@@ -8,9 +8,11 @@ export type Pin = Place & { mark: string; sign: string; title: string }
 const START: L.LatLngTuple = [20.6, 85.0] // Odisha
 // Street maps are for finding a spot. Country borders on this map aren't official, so it never zooms out that far.
 const WIDEST_VIEW = 7
+/** Close enough to tell one side of a road from the other. */
+export const STREET_VIEW = 17
 
 /** A street map with pins. The same facts are always listed beside it, for when the map can't load. */
-export function StreetMap({ label, pins, me, onPick }: { label: string; pins: Pin[]; me?: Place | null; onPick?: (place: Place) => void }) {
+export function StreetMap({ label, pins, me, onPick }: { label: string; pins: Pin[]; me?: Place | null; onPick?: (place: Place, zoom: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const layer = useRef<L.LayerGroup | null>(null)
@@ -21,7 +23,7 @@ export function StreetMap({ label, pins, me, onPick }: { label: string; pins: Pi
   useEffect(() => {
     const made = L.map(box.current!, { attributionControl: false, scrollWheelZoom: false, minZoom: WIDEST_VIEW }).setView(START, 8)
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(made)
-    made.on('click', (e) => picked.current?.({ latitude: e.latlng.lat, longitude: e.latlng.wrap().lng }))
+    made.on('click', (e) => picked.current?.({ latitude: e.latlng.lat, longitude: e.latlng.wrap().lng }, made.getZoom()))
     layer.current = L.layerGroup().addTo(made)
     map.current = made
     const resized = new ResizeObserver(() => made.invalidateSize())
@@ -45,7 +47,7 @@ export function StreetMap({ label, pins, me, onPick }: { label: string; pins: Pi
     // Move the map only when the places change, not each time the page refreshes.
     const places = JSON.stringify(pins.map((p) => [p.latitude, p.longitude]))
     if (pins.length && places !== shown.current && !onPick) map.current!.fitBounds(L.latLngBounds(pins.map((p) => [p.latitude, p.longitude])), { padding: [40, 40], maxZoom: 15 })
-    if (onPick && pins.length && places !== shown.current) map.current!.setView([pins[0].latitude, pins[0].longitude], Math.max(map.current!.getZoom(), 15))
+    if (onPick && pins.length && places !== shown.current) map.current!.setView([pins[0].latitude, pins[0].longitude], Math.max(map.current!.getZoom(), STREET_VIEW))
     shown.current = places
   }, [pins, me])
 

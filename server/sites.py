@@ -12,6 +12,7 @@ from .access import engineers_only
 from .clock import INDIA, deadline_of, night_of
 from .danger import level, site_points
 from .nights import NEEDS_SOMEONE, Proof, Status, judge_night
+from .places import Latitude, Longitude
 from .reports import Name, clean_photo
 from .store import Store
 
@@ -24,8 +25,8 @@ class NewSite(BaseModel):
     officer: Name
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=120)]
     contractor: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
-    latitude: Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)]
-    longitude: Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]
+    latitude: Latitude | None = None  # without a place, the crew's phone sends it
+    longitude: Longitude | None = None
     width_m: Annotated[float, Field(gt=0.2, le=60, allow_inf_nan=False)]
     max_gap_m: Annotated[float, Field(gt=0.05, le=30, allow_inf_nan=False)]
     deadline: Annotated[str, StringConstraints(pattern=r"^(1[89]|2[0-3]):[0-5]\d$")] = "20:00"
@@ -39,6 +40,12 @@ class NewSite(BaseModel):
             raise ValueError("the widest allowed gap must be less than the site width")
         return self
 
+    @model_validator(mode="after")
+    def place_is_whole(self) -> "NewSite":
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("a place needs both a latitude and a longitude")
+        return self
+
 
 class Excuse(BaseModel):
     officer: Name
@@ -47,6 +54,12 @@ class Excuse(BaseModel):
 
 class Handling(BaseModel):
     officer: Name
+
+
+class Placing(BaseModel):
+    officer: Name
+    latitude: Latitude
+    longitude: Longitude
 
 
 def describe(store: Store, site: sqlite3.Row) -> dict:
@@ -67,12 +80,12 @@ def describe(store: Store, site: sqlite3.Row) -> dict:
     nights = [(night, judge(night)) for night in (tonight - timedelta(days=d) for d in range(min(age, NIGHTS_SHOWN - 1), -1, -1))]
     status = nights[-1][1]
     missed_before = len(list(takewhile(lambda n: n[1] is not Status.PROVEN, reversed(nights[:-1]))))
-    points = site_points(status, depth_m=site["depth_m"], in_lane=bool(site["in_lane"]), lit=bool(site["lit"]), missed_before=missed_before)
+    points = site_points(status, depth_m=site["depth_m"], in_lane=bool(site["in_lane"]), lit=bool(site["lit"]), missed_before=missed_before, on_map=site["place"] != "missing")
     last = by_night.get(tonight, [None])[-1]
     handling = next((a for a in reversed(actions) if a["what"] == "handling" and a["night"] == tonight.isoformat()), None)
     due = deadline_of(tonight, site["deadline"])
     return {
-        **{key: site[key] for key in ("id", "record_key", "name", "contractor", "latitude", "longitude", "width_m", "max_gap_m", "depth_m")},
+        **{key: site[key] for key in ("id", "record_key", "name", "contractor", "latitude", "longitude", "place", "accuracy_m", "width_m", "max_gap_m", "depth_m")},
         "in_lane": bool(site["in_lane"]),
         "lit": bool(site["lit"]),
         "example": bool(site["example"]),
@@ -125,7 +138,7 @@ def add_site(new: NewSite, request: Request) -> dict:
     tonight = night_of(now)
     # A site added after tonight's deadline owes its first proof tomorrow. Until then it shows as not proven yet.
     first = tonight if now < deadline_of(tonight, new.deadline) else tonight + timedelta(days=1)
-    site = {**new.model_dump(exclude={"officer"}), "example": False, "first_night": first.isoformat()}
+    site = {**new.model_dump(exclude={"officer"}), "example": False, "first_night": first.isoformat(), "place": "missing" if new.latitude is None else "confirmed"}
     return describe(store, store.find_site(store.add_site(site, new.officer, tonight)))
 
 
@@ -144,6 +157,15 @@ def handling(site_id: str, who: Handling, request: Request) -> dict:
     site = _open_site(store, site_id)
     store.add_action(site_id, "handling", who.officer, _tonight(store, site))
     return describe(store, site)
+
+
+@router.post("/{site_id}/place")
+def confirm_place(site_id: str, placing: Placing, request: Request) -> dict:
+    """The engineer sends back the pin they checked, so a place the crew changed meanwhile is never confirmed by accident."""
+    store = _store(request)
+    site = _open_site(store, site_id)
+    store.place_site(site_id, placing.latitude, placing.longitude, None, placing.officer, _tonight(store, site))
+    return describe(store, _open_site(store, site_id))
 
 
 @router.post("/{site_id}/close")

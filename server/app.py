@@ -9,7 +9,7 @@ os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(80_000_000))
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import checks, reports, rider_map, sites
+from . import checks, places, reports, rider_map, sites
 from .access import engineer_code
 from .clock import Clock, clock_from_settings, real_clock
 from .store import Store
@@ -40,6 +40,7 @@ def create_app(web_build: Path = WEB_BUILD, data: Path = DATA, clock: Clock = re
     app.include_router(checks.router)
     app.include_router(reports.router)
     app.include_router(sites.router)
+    app.include_router(places.router)
     app.include_router(rider_map.router)
 
     @app.get("/api/health")

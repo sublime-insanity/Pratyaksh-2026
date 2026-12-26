@@ -1,13 +1,14 @@
 export type Spot = { latitude: number; longitude: number; accuracy: number }
 
-export function findSpot(): Promise<Spot> {
+/** `instead` tells people what else they can do on this page. */
+export function findSpot(instead = 'describe the place instead'): Promise<Spot> {
   return new Promise((done, failed) => {
-    if (!window.isSecureContext || !navigator.geolocation) return failed(new Error('This browser can’t share your location here. Describe the place instead.'))
+    if (!window.isSecureContext || !navigator.geolocation) return failed(new Error(`This browser can’t share your location here, so ${instead}.`))
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => done({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }),
       (error) => failed(new Error(error.code === error.PERMISSION_DENIED
-        ? 'Location is switched off for this page. Allow it in your browser, or describe the place instead.'
-        : 'Your location couldn’t be found. Try again outdoors, or describe the place instead.')),
+        ? `Location is switched off for this page. Allow it in your browser, or ${instead}.`
+        : `Your location couldn’t be found. Try again outdoors, or ${instead}.`)),
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     )
   })

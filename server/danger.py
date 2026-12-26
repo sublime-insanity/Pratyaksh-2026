@@ -23,7 +23,7 @@ REPORTED = {
 }
 
 
-def site_points(status: Status, *, depth_m: float, in_lane: bool, lit: bool, missed_before: int) -> Points:
+def site_points(status: Status, *, depth_m: float, in_lane: bool, lit: bool, missed_before: int, on_map: bool = True) -> Points:
     points: Points = [TONIGHT[status]] if status in TONIGHT else []
     if in_lane:
         points.append((20, "In the path of riders or walkers"))
@@ -31,6 +31,8 @@ def site_points(status: Status, *, depth_m: float, in_lane: bool, lit: bool, mis
         points.append((15, "At least 1 m deep"))
     elif depth_m >= 0.3:
         points.append((10, "At least 30 cm deep"))
+    if not on_map:
+        points.append((20, "No location, so riders aren’t warned"))
     if not lit:
         points.append((10, "No street light"))
     if missed_before:

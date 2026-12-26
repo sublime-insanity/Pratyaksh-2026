@@ -9,14 +9,17 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 
+from .clock import night_of
 from .nightcheck import Outcome, Plan, check_video, new_pattern
 from .nightcheck.pattern import SLOT_SECONDS
+from .places import Latitude, Longitude
 from .sites import describe
 from .store import Store
 
 router = APIRouter(prefix="/api/night-checks")
 
 PATTERN_LASTS = timedelta(minutes=3)  # long enough to record and send, too short to stage a scene
+ROUGHEST_M = 50  # a phone that knows its place less well than this would warn riders in the wrong spot
 AT_ONCE = BoundedSemaphore(2)  # reading a video takes a lot of memory
 
 
@@ -51,7 +54,25 @@ def site_for_crew(record_key: str, request: Request) -> dict:
     store = _store(request)
     site = _open_site(store, record_key)
     tonight = describe(store, site)
-    return {key: tonight[key] for key in ("name", "width_m", "max_gap_m", "due", "status", "says", "example")}
+    return {key: tonight[key] for key in ("name", "width_m", "max_gap_m", "due", "status", "says", "example", "place")}
+
+
+class CrewSpot(BaseModel):
+    latitude: Latitude
+    longitude: Longitude
+    accuracy_m: Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+@router.post("/for/{record_key}/place")
+def send_place(record_key: str, spot: CrewSpot, request: Request) -> dict:
+    """Riders are warned there at once. An engineer still has to confirm the pin."""
+    store = _store(request)
+    site = _open_site(store, record_key)
+    if spot.accuracy_m > ROUGHEST_M:
+        raise HTTPException(422, f"Your phone only knows this place to within about {spot.accuracy_m:.0f} m. Stand in the open beside the road work and try again.")
+    if not store.place_site(site["id"], spot.latitude, spot.longitude, spot.accuracy_m, None, night_of(store.clock())):
+        raise HTTPException(409, "The engineer has already confirmed where this road work is.")
+    return site_for_crew(record_key, request)
 
 
 @router.post("/for/{record_key}", status_code=201)
@@ -59,6 +80,8 @@ def ask_for_site_check(record_key: str, request: Request) -> dict:
     """The width and gap come from the engineer's record, never from the phone."""
     store = _store(request)
     site = _open_site(store, record_key)
+    if site["place"] == "missing":
+        raise HTTPException(409, "Send this road work’s location first, so riders can be warned.")
     pattern = new_pattern()
     return _asked(store.ask_for_check(pattern, site["width_m"], site["max_gap_m"], site["id"]), pattern)
 

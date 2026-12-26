@@ -68,8 +68,13 @@ Videos, photos and the database stay in `data/local/` on the computer running th
 ## How it works
 
 1. **An engineer registers the road work** in the control room: where it is, how wide, how deep, the widest gap allowed
-   between reflectors, and tonight's deadline.
-2. **The crew gets a link** for that site. It opens the night check with the engineer's numbers already set.
+   between reflectors, and tonight's deadline. Pasting a WhatsApp location, a Google Maps link, a
+   [DIGIPIN](https://github.com/INDIAPOST-gov/digipin) or coordinates finds the exact spot, and a map shows the pin to check.
+   A rough location can't be saved until someone taps the exact spot.
+   The engineer can also leave the location to the crew. Until it arrives, the control room says that riders aren't warned there.
+2. **The crew gets a link** for that site. It opens the night check with the engineer's numbers already set. If the site has no
+   location, the guard's phone sends it first, and only if it is accurate to within 50 m. Riders are warned there at once, but
+   the site can't show as proven on the rider map until an engineer confirms the pin.
 3. **Each night the site must prove itself.** The status is worked out afresh every time someone looks:
 
    | Status | When | Rider map |
@@ -92,7 +97,10 @@ The rider map can also speak a warning when a hazard is within 300 m, while the 
 - **Alerts only show in the control room.** It sends no SMS, WhatsApp message or email.
 - **Engineers share one code and type their own name.** A real rollout needs a login for each person. The server prints the
   code when it starts.
-- **Anyone with a crew link can record for that site,** and the video doesn't prove where it was filmed.
+- **Anyone with a crew link can record for that site,** and the video doesn't prove where it was filmed. They can also send its
+  location until an engineer confirms one.
+- **Some Google Maps short links carry no coordinates,** only the name of a place. Those are refused, with advice on what to
+  share instead. Opening a short link needs internet: the server asks Google where it leads.
 - **The map pictures come from OpenStreetMap,** so they need internet. The list beside the map doesn't.
 
 ## The night checker
@@ -228,6 +236,7 @@ different numbers.
 |---|---|
 | `server/` | The API, which also serves the web app |
 | `server/nights.py` | Decides whether a night is proven |
+| `server/places.py` | Reads a pasted map link, DIGIPIN or coordinates |
 | `server/danger.py` | The written rules that rank sites |
 | `server/nightcheck/` | The night checker, one file per question |
 | `server/hazards/` | The pothole model and the code that runs it |

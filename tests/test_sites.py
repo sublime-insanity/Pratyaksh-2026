@@ -1,5 +1,7 @@
 """A road work from the day it opens to the day it closes, with the clock moved by hand."""
 
+import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta
 
 import cv2
@@ -148,6 +150,75 @@ def test_a_confirmed_hazard_stays_on_the_map_until_the_fix_is_proven(engineer, p
     assert public.get("/api/map").json() == []
 
 
+UNPLACED = {k: v for k, v in NEW.items() if k not in ("latitude", "longitude")}
+SPOT = {"latitude": 20.2965, "longitude": 85.8246, "accuracy_m": 9}
+
+
+def test_the_crews_phone_gives_the_place_and_the_engineer_confirms_the_pin(engineer, public, clock, tmp_path):
+    site = engineer.post("/api/sites", json=UNPLACED).json()
+    crew = f"/api/night-checks/for/{site['record_key']}"
+    assert (site["place"], site["latitude"]) == ("missing", None)
+    assert [20, "No location, so riders aren’t warned"] in site["points"]
+    assert public.get("/api/map").json() == []
+    assert public.post(crew).status_code == 409  # no proof for a place nobody knows
+
+    rough = public.post(f"{crew}/place", json={**SPOT, "accuracy_m": 800})
+    assert rough.status_code == 422 and "800 m" in rough.json()["detail"]
+    assert public.post(f"{crew}/place", json=SPOT).json()["place"] == "sent"
+    pin = only(public, "/api/map")
+    assert (pin["latitude"], pin["longitude"], pin["state"]) == (20.2965, 85.8246, "not_proven")
+    at(clock, 19, 30)
+    assert send_video(public, site, tmp_path)["outcome"] == "pass"
+    assert only(engineer)["status"] == "proven"
+    assert only(public, "/api/map")["state"] == "not_proven"  # nobody has checked the pin
+
+    # The crew moves it while the engineer is looking: the engineer's pin is the one that counts.
+    assert public.post(f"{crew}/place", json={**SPOT, "latitude": 20.4}).status_code == 200
+    checked = {"officer": "A. Das", "latitude": 20.2965, "longitude": 85.8246}
+    assert engineer.post(f"/api/sites/{site['id']}/place", json=checked).json()["place"] == "confirmed"
+    pin = only(public, "/api/map")
+    assert (pin["latitude"], pin["state"]) == (20.2965, "proven")
+    assert public.post(f"{crew}/place", json=SPOT).status_code == 409
+    log = [(a["what"], a["officer"]) for a in only(engineer)["log"]]
+    assert log == [("placed", "A. Das"), ("located", "the crew"), ("located", "the crew"), ("added", "A. Das")]
+
+
+def test_an_engineer_can_place_a_site_without_the_crew_but_nobody_else_can(engineer, public):
+    site = engineer.post("/api/sites", json=UNPLACED).json()
+    spot = {"officer": "A. Das", "latitude": 20.3, "longitude": 85.8}
+    assert public.post(f"/api/sites/{site['id']}/place", json=spot).status_code == 401
+    assert engineer.post(f"/api/sites/{site['id']}/place", json={**spot, "latitude": 95}).status_code == 422
+    assert public.get("/api/map").json() == []
+    assert engineer.post(f"/api/sites/{site['id']}/place", json=spot).json()["place"] == "confirmed"
+    assert only(public, "/api/map")["latitude"] == 20.3
+
+
+def test_a_closed_site_takes_no_place(engineer, public):
+    site = engineer.post("/api/sites", json=UNPLACED).json()
+    engineer.post(f"/api/sites/{site['id']}/close", data={"officer": "A. Das"}, files={"photo": PHOTO})
+    assert public.post(f"/api/night-checks/for/{site['record_key']}/place", json=SPOT).status_code == 410
+    assert engineer.post(f"/api/sites/{site['id']}/place", json={"officer": "A. Das", "latitude": 20.3, "longitude": 85.8}).status_code == 404
+
+
+def test_older_databases_keep_every_site_and_then_accept_one_without_a_place(tmp_path, clock):
+    folder = tmp_path / "data"
+    folder.mkdir()
+    with closing(sqlite3.connect(folder / "pratyaksh.db")) as db, db:
+        db.execute(
+            "CREATE TABLE sites (id TEXT PRIMARY KEY, record_key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, contractor TEXT NOT NULL,"
+            " latitude REAL NOT NULL, longitude REAL NOT NULL, width_m REAL NOT NULL, max_gap_m REAL NOT NULL, deadline TEXT NOT NULL,"
+            " depth_m REAL NOT NULL, in_lane INTEGER NOT NULL, lit INTEGER NOT NULL, example INTEGER NOT NULL, first_night TEXT NOT NULL,"
+            " closed INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execute("INSERT INTO sites VALUES ('a', 'key', 'Old trench', 'Works', 20.3, 85.8, 8, 1.5, '20:00', 1, 1, 0, 0, '2026-12-25', 0)")
+    for _ in range(2):  # opening it again changes nothing
+        app = create_app(tmp_path / "dist", folder, clock)
+        engineer = TestClient(app, headers={"X-Engineer-Code": app.state.code})
+        old = only(engineer)
+        assert (old["name"], old["latitude"], old["record_key"], old["place"]) == ("Old trench", 20.3, "key", "confirmed")
+    assert engineer.post("/api/sites", json=UNPLACED).status_code == 201
+
+
 def test_only_engineers_can_see_or_change_records(engineer, public):
     site = engineer.post("/api/sites", json=NEW).json()
     report = public.post("/api/reports", data={"kind": "pothole", "place": "Gate 2"}, files={"photo": PHOTO}).json()["id"]
@@ -161,11 +232,11 @@ def test_only_engineers_can_see_or_change_records(engineer, public):
     for address in (f"/api/sites/{site['id']}/close", f"/api/reports/{report}/fixed"):
         assert public.post(address, data=who, files={"photo": PHOTO}).status_code == 401
     crew = public.get(f"/api/night-checks/for/{site['record_key']}").json()
-    assert set(crew) == {"name", "width_m", "max_gap_m", "due", "status", "says", "example"}
+    assert set(crew) == {"name", "width_m", "max_gap_m", "due", "status", "says", "example", "place"}
     assert public.get("/api/night-checks/for/guess").status_code == 404
 
 
-@pytest.mark.parametrize("wrong", [{"deadline": "07:00"}, {"deadline": "24:00"}, {"max_gap_m": 9}, {"officer": " "}, {"latitude": 91}, {"name": ""}])
+@pytest.mark.parametrize("wrong", [{"deadline": "07:00"}, {"deadline": "24:00"}, {"max_gap_m": 9}, {"officer": " "}, {"latitude": 91}, {"latitude": None}, {"name": ""}])
 def test_a_site_with_wrong_details_is_refused(engineer, wrong):
     assert engineer.post("/api/sites", json={**NEW, **wrong}).status_code == 422
 
