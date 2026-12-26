@@ -24,6 +24,7 @@ case "$mode" in
   examples) exec .venv/bin/python -m eval.examples ;;
   results)
     .venv/bin/python -m eval.night_checker final
+    .venv/bin/python -m eval.slow_torch
     exec .venv/bin/python -m eval.ablation ;;
 esac
 

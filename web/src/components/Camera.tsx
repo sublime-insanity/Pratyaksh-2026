@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { call, NoAnswer } from '../lib/api'
-import { closeCamera, openTorchCamera, recordPattern } from '../lib/camera'
+import { AFTER_PATTERN_MS, closeCamera, openTorchCamera, recordPattern } from '../lib/camera'
 import { say } from '../lib/voice'
 import type { Answer } from './CheckAnswer'
 
@@ -78,7 +78,7 @@ export function Camera({ ask, onAnswer, onClose }: { ask: () => Promise<Check>; 
     try {
       // A fresh pattern for every recording, so an old video can't be used.
       const check = await ask()
-      setSeconds((check.pattern.length * check.slot_ms) / 1000)
+      setSeconds((check.pattern.length * check.slot_ms + AFTER_PATTERN_MS) / 1000)
       setStage('recording')
       say('recording')
       const recording = await recordPattern(stream.current, check.pattern, check.slot_ms, closed.current.signal)

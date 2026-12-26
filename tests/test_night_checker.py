@@ -120,7 +120,7 @@ def test_a_video_cut_short_is_unknown():
 
 def _one_light(pattern, delay: float = 0.15) -> Video:
     """The simplest video that shows a pattern: the whole picture blinks."""
-    times = np.arange(0, SECONDS + 1.1, 1 / 30)
+    times = np.arange(0, SECONDS + 2.0, 1 / 30)
     slot = np.floor((times - delay) / SLOT_SECONDS).astype(int)
     on = np.array([0 <= s < SLOTS and pattern[s] == 1 for s in slot])
     grain = np.random.default_rng(0).integers(0, 3, (len(times), 18, 32))
@@ -134,7 +134,7 @@ def test_patterns_are_balanced_and_there_are_plenty():
     assert not is_valid((1,) * SLOTS)
 
 
-@pytest.mark.parametrize("delay", [0.0, 0.45, 0.8])
+@pytest.mark.parametrize("delay", [0.0, 0.45, 0.8, 1.15, 1.6])
 def test_no_other_pattern_can_be_mistaken_for_tonights(delay):
     """Tries every other pattern there is."""
     others = [p for p in all_patterns() if p != TONIGHT]
@@ -145,11 +145,18 @@ def _follows(video: Video, pattern) -> bool:
     return match_pattern(video.grey, video.times, pattern).follows
 
 
-@pytest.mark.parametrize("delay", [0, 0.2, 0.4, 0.6, 0.8])
+@pytest.mark.parametrize("delay", [0, 0.2, 0.4, 0.6, 0.8, 1.1, 1.3, 1.55])
 def test_a_slow_torch_is_still_recognised(delay):
     video = _one_light(TONIGHT, delay)
     match = match_pattern(video.grey, video.times, TONIGHT)
     assert match.follows and match.start == pytest.approx(delay, abs=0.08)
+
+
+def test_a_torch_as_slow_as_a_real_phones_passes_a_good_site_and_fails_a_gap():
+    """The first real phone lit its torch 1.1 s into the video. The checker used to stop looking at 0.9 s."""
+    for barriers, answer in ((ROW, PASS), ((*ROW[:2], *ROW[3:]), Outcome.FAIL)):
+        frames, times = render(Scene(barriers, delay=1.1, after=2.0), TONIGHT)
+        assert check_frames(Video(frames, times), TONIGHT, PLAN).outcome is answer
 
 
 def test_an_invalid_pattern_is_refused():

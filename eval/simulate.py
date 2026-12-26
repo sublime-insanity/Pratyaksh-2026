@@ -34,6 +34,7 @@ class Scene:
     noise: float = 1.0
     shake: float = 0.006  # of the picture width
     delay: float = 0.15
+    after: float = 1.1  # seconds the recording goes on after the pattern should have ended
     fps: float = 30.0
     lamps: tuple[tuple[float, float], ...] = ()  # steady lamps at (x, y)
     blinking_lamps: tuple[tuple[float, float], ...] = ()
@@ -86,7 +87,7 @@ def render(scene: Scene, torch_pattern: Pattern | None) -> tuple[np.ndarray, np.
         steady += 1.5 * _spot(x, y, 6) + 0.05 * _spot(x, y, 45)
     blinking = sum((1.5 * _spot(x, y, 6) for x, y in scene.blinking_lamps), np.zeros((HEIGHT, WIDTH), np.float32))
 
-    times = np.arange(0, SECONDS + 1.1, 1 / scene.fps)
+    times = np.arange(0, SECONDS + scene.after, 1 / scene.fps)
     smooth = np.exp(-0.5 * (np.arange(-24, 25) / 8) ** 2)
     drift = np.stack([np.convolve(random.standard_normal(len(times)), smooth, "same") for _ in range(2)], axis=1)
     drift *= scene.shake * WIDTH / drift.std()

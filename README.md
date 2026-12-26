@@ -16,8 +16,8 @@ theme 2: Protecting Two-Wheeler Riders and Pedestrians.
 the gap in red. Right: the rider map giving a warning. Map © OpenStreetMap contributors.*
 
 **Status: working prototype.** The full path runs: an engineer registers a road work, its crew records a night check, a missed or
-failed check raises an alert, and the rider map warns people. It has been tested on simulated videos and with a simulated camera,
-**not yet at a real road work.**
+failed check raises an alert, and the rider map warns people. It has been tested on simulated videos and with a simulated camera.
+A real phone has been used to measure how fast its torch reacts, but **the torch check hasn't yet passed on a real phone or at a real road work.**
 
 ## Summary
 
@@ -31,7 +31,7 @@ stretch with no reflector and compares it with the limit an engineer set.
 | Do bad or unusable videos get through? | **0 of 220** simulated videos (a single torch photo let 51 through) |
 | Do good sites pass? | 53 of 60. The other 7 got "unknown", none got a wrong "fail" |
 | Is an old video accepted? | 0 of 20. With a fixed pattern, 19 of 20 were |
-| How long does a check take? | 0.73 s for a 720p video, on one core of an Apple M2 laptop |
+| How long does a check take? | 0.83 s for a 720p video, on one core of an Apple M2 laptop |
 | Is the pothole model right when it says "pothole"? | 108 of 113 times, on Indian road photos it had never seen |
 
 Every number in this table comes from a script in this repository. All the videos are simulated: see [limits](#limits).
@@ -340,6 +340,19 @@ The test uses 280 simulated videos of 14 kinds, 20 of each. None was used while 
 With 0 of 220, the exact (Clopper-Pearson) 95% range for the wrong-pass rate is 0% to 1.7%. For good sites passing, it is 77% to 95%. **These ranges cover chance
 within this simulator only.** They say nothing about how a real road differs from it.
 
+### A slow torch
+
+In the one real-phone clip where it could be measured, the torch came on about 1.1 seconds into the video. The checker then only accepted a start within 0.9 seconds, so even
+a good site filmed with that delay was refused. It now accepts up to 1.6 seconds, and the phone records for 2 seconds after the pattern. The same 280 simulated scenes, with the torch starting 0.35 to 1.6 seconds late:
+
+| Latest start accepted | Good sites passed (of 60) | Good sites wrongly failed | Bad videos wrongly passed (of 220) |
+|---|---|---|---|
+| 0.9 s, before | 32 | 2 | 0 |
+| **1.6 s, now** | **52** | **1** | **0** |
+
+The one wrongly failed site has a headlight passing. Its torch started within the old limit, so the change didn't cause it. A separate test tries all 431 other patterns at five start
+times, and none is mistaken for tonight's.
+
 ### What each part adds
 
 I switched off one part at a time and ran the same 280 videos.
@@ -401,7 +414,7 @@ These rules are tested with [Hypothesis](https://hypothesis.readthedocs.io), whi
 
 ### Cost at scale
 
-One laptop core does about 4,900 checks an hour, not counting upload time (3,600 s ÷ 0.73 s). At the recorder's target of 5 Mbit/s, a video is about 4 MB. The phones
+One laptop core does about 4,300 checks an hour, not counting upload time (3,600 s ÷ 0.83 s). At the recorder's target of 5 Mbit/s, a video is about 5 MB. The phones
 are the ones crews already carry, and everything is built on open-source software.
 
 ## Limits

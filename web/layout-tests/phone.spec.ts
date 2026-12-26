@@ -33,6 +33,13 @@ test('a missing barrier fails', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Failed: riders may not see this' })).toBeVisible({ timeout: 30_000 })
 })
 
+test('a torch as slow as a real phone’s still gives the right answer', async ({ page }) => {
+  await useFakeCamera(page, { torch: true, slowMs: 1100 }) // measured on the first real phone
+  await openCamera(page)
+  await page.getByRole('button', { name: 'Start recording' }).click()
+  await expect(page.getByRole('heading', { name: 'Reflectors shone back' })).toBeVisible({ timeout: 30_000 })
+})
+
 test('phones without a torch get a clear answer, not a dead end', async ({ page }) => {
   await useFakeCamera(page, { torch: false })
   await openCamera(page)

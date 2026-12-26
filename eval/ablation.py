@@ -82,7 +82,7 @@ def seconds_per_check() -> dict:
     """One 1280 x 720 video, read from disk and checked on one core, as the server does it."""
     cv2.setNumThreads(1)
     pattern = all_patterns()[0]
-    frames, _ = render(Scene(full_row()), pattern)
+    frames, _ = render(Scene(full_row(), after=2.0), pattern)  # as long as the phone records
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "video.mp4"
         out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 30, (1280, 720))

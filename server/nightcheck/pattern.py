@@ -23,7 +23,7 @@ SLOT_SECONDS = 0.4
 LONGEST_RUN = 3
 SECONDS = SLOTS * SLOT_SECONDS
 
-LATEST_START = 0.9  # seconds; phones take a moment to switch the torch on
+LATEST_START = 1.6  # seconds; in the first real-phone clip the torch came on 1.1 s in
 BLOCKS = (32, 18)  # across, down
 MIN_FRAMES_PER_SLOT = 3
 FOLLOWS = 0.85  # 1.0 is a perfect match

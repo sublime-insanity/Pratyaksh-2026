@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-type Fake = { torch: boolean; gapAt?: number; stuckTorch?: boolean }
+type Fake = { torch: boolean; gapAt?: number; slowMs?: number; stuckTorch?: boolean }
 
 /** SIMULATED camera: a drawn night scene whose reflectors light up when the page switches the torch on. */
 export async function useFakeCamera(page: Page, fake: Fake) {
@@ -28,7 +28,7 @@ export async function useFakeCamera(page: Page, fake: Fake) {
         getCapabilities: () => ({ torch: fake.torch }),
         applyConstraints: async (wanted: { advanced: { torch: boolean }[] }) => {
           if (fake.stuckTorch) throw new Error('stuck')
-          await new Promise((done) => setTimeout(done, 120)) // phones take a moment
+          await new Promise((done) => setTimeout(done, fake.slowMs ?? 120)) // phones take a moment
           lit = wanted.advanced[0].torch
         },
         stop: () => {

@@ -6,7 +6,7 @@ type WithTorch = { torch?: boolean }
 
 const FORMATS = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
 const TORCH_WAIT_MS = 2_500
-const AFTER_PATTERN_MS = 600
+export const AFTER_PATTERN_MS = 2_000 // a slow torch runs late, and its last slot must still be in the video
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, Math.max(0, ms)))
 

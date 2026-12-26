@@ -1,0 +1,23 @@
+{
+  "simulated": true,
+  "torch_starts_seconds": [
+    0.35,
+    1.6
+  ],
+  "good_videos": 60,
+  "bad_or_unusable_videos": 220,
+  "results": {
+    "old limit, 0.9 s": {
+      "good_passed": 32,
+      "good_wrongly_failed": 2,
+      "bad_wrongly_passed": 0,
+      "bad_failed": 88
+    },
+    "limit now": {
+      "good_passed": 52,
+      "good_wrongly_failed": 1,
+      "bad_wrongly_passed": 0,
+      "bad_failed": 140
+    }
+  }
+}

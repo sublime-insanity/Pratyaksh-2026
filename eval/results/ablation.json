@@ -69,8 +69,8 @@
     ]
   },
   "seconds_per_check_720p_one_core": {
-    "median": 0.73,
-    "slowest": 0.8,
+    "median": 0.83,
+    "slowest": 0.85,
     "tries": 9
   }
 }
