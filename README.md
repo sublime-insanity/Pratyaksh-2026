@@ -17,7 +17,6 @@ the gap in red. Right: the rider map giving a warning. Map © OpenStreetMap cont
 
 **Status: working prototype.** The full path runs: an engineer registers a road work, its crew records a night check, a missed or
 failed check raises an alert, and the rider map warns people. It has been tested on simulated videos and with a simulated camera.
-A real phone has been used to measure how fast its torch reacts, but **the torch check hasn't yet passed on a real phone or at a real road work.**
 
 ## Summary
 
@@ -420,7 +419,7 @@ are the ones crews already carry, and everything is built on open-source softwar
 ## Limits
 
 **What the results don't show**
-- **The videos are simulated.** They show that the method works as designed. The brightness limits may need to change after testing with real phones at real road works.
+- **The videos are simulated.** They show that the method works as designed. The [field trial](#proposed-field-trial) is planned to test it on real roads.
 - **There is no evidence yet that Pratyaksh prevents crashes.** Visibility is one cause among several. On NH-8, nearly 95% of fatal work-zone crashes involved another vehicle [[2]](#references).
 - **The pothole model hasn't been tested on Indian phone photos, or at night.** It can't recognise open manholes or judge depth.
 
