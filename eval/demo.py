@@ -15,13 +15,15 @@ import numpy as np
 from server.app import DATA
 from server.clock import clock_from_settings, deadline_of, night_of
 from server.nightcheck import Plan, check_video, new_pattern
+from server.people import Role, hash_password
 from server.store import Store
 
 from .simulate import Scene, full_row, render, save
 
 ROW = full_row()
 GAP = ROW[:2] + ROW[3:]
-ENGINEER = "Example engineer"
+ENGINEER, CONTRACTOR, RIDER = "Example engineer", "Example contractor", "Example rider"
+PASSWORD = "pratyaksh"  # for the three example accounts; the sign-in page offers them in demos only
 PLAN = Plan(width_m=8, max_gap_m=1.5)
 
 # Around Bhubaneswar. The sites, contractors and results are invented.
@@ -53,7 +55,7 @@ def fill(folder: Path, now: datetime) -> None:
         clock.moment = deadline_of(first, "15:00")
         site_id = store.add_site(
             {
-                "name": name, "contractor": "Example contractor", "latitude": latitude, "longitude": longitude,
+                "name": name, "contractor": CONTRACTOR, "latitude": latitude, "longitude": longitude,
                 "width_m": PLAN.width_m, "max_gap_m": PLAN.max_gap_m, "deadline": deadline, "depth_m": depth,
                 "in_lane": in_lane, "lit": lit, "example": True, "first_night": first.isoformat(),
             },
@@ -66,6 +68,10 @@ def fill(folder: Path, now: datetime) -> None:
             store.add_action(site_id, "excused", ENGINEER, tonight, "Road flooded, crew can’t reach the site")
         elif today:
             _tonights_video(store, site_id, today)
+    password = hash_password(PASSWORD)
+    store.add_person(Role.ENGINEER, ENGINEER, "engineer", password)
+    store.add_person(Role.RIDER, RIDER, "rider", password)
+    store.accept_invitation(store.contractors()[0]["join_key"], "contractor", password)
     clock.moment = now - timedelta(hours=3)
     for kind, latitude, longitude, place, confirmed in REPORTS:
         report_id = uuid.uuid4().hex

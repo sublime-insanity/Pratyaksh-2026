@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 /** A dark road with a pit and two barricades. With the torch on, only the reflectors shine back. */
 const NIGHT = { stripe: '#3d2629', board: '#3f3f49', frame: '#2b2b33' }
 const LIT = { stripe: '#ff5a3a', board: '#fffdf2', frame: '#5b5a62' }
@@ -24,9 +26,11 @@ const HOUSES = [
 ] as const
 const WINDOWS = [[40, 300], [320, 265], [365, 320], [1235, 275], [1100, 335], [1500, 300]]
 
-export function NightRoad({ torch }: { torch: boolean }) {
+type Props = { torch: boolean; view?: string; place?: string; children?: ReactNode }
+
+export function NightRoad({ torch, view = '0 0 1600 900', place = 'xMaxYMax slice', children }: Props) {
   return (
-    <svg className="night-road" viewBox="0 0 1600 900" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <svg className="night-road" viewBox={view} preserveAspectRatio={place} aria-hidden="true">
       <defs>
         <linearGradient id="sky" x2="0" y2="1">
           <stop stopColor="#101118" />
@@ -41,14 +45,15 @@ export function NightRoad({ torch }: { torch: boolean }) {
           <path d="M-90-112H90v34H-90zM-90-62H90v34H-90z" />
         </clipPath>
       </defs>
-      <rect width="1600" height="450" fill="url(#sky)" />
+      <rect x="-800" y="-900" width="3200" height="1350" fill="#101118" />
+      <rect x="-800" width="3200" height="450" fill="url(#sky)" />
       {HOUSES.map(([x, w, h, fill]) => (
         <rect key={x} x={x} y={440 - h} width={w} height={h} fill={fill} />
       ))}
       {WINDOWS.map(([x, y]) => (
         <rect key={x} x={x} y={y} width="20" height="28" fill="#c9a35c" />
       ))}
-      <rect y="438" width="1600" height="462" fill="#1c1d24" />
+      <rect x="-800" y="438" width="3200" height="462" fill="#1c1d24" />
       <path d="M1130 438h120l430 462H760z" fill="#22232b" />
       <path d="M1186 452h7l3 28h-13zM1181 505h18l7 50h-33zM1168 760h46l22 140h-92z" fill="#33343d" />
       <path className="hazard" d="M1050 690c8-52 80-68 160-64s168 6 176 58-78 84-178 82-168-18-158-76z" fill="#24211f" />
@@ -56,6 +61,7 @@ export function NightRoad({ torch }: { torch: boolean }) {
       <path className="beam" d="M1220 960 880 470Q1220 380 1580 470z" fill="url(#beam)" opacity={torch ? 1 : 0} />
       <Barricade x={1115} y={628} scale={0.88} torch={torch} />
       <Barricade x={1325} y={628} scale={0.88} torch={torch} />
+      {children}
     </svg>
   )
 }

@@ -1,5 +1,5 @@
 import { useFakeCamera } from './fake-camera'
-import { CODE, DEMO, enterControlRoom, expect, layoutProblems, SCREENS, test, type Page } from './problems'
+import { asGuest, DEMO, enterControlRoom, expect, hearVoice, layoutProblems, SCREENS, signIn, test, type Page } from './problems'
 
 const PHOTO = { name: 'road.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }
 
@@ -12,9 +12,9 @@ async function fitsEveryScreen(page: Page) {
 
 /** A site of its own, so tests running side by side don't change each other's. */
 async function addSite(page: Page, name: string) {
+  await signIn(page, 'engineer')
   const answer = await page.request.post(`${DEMO}/api/sites`, {
-    headers: { 'X-Engineer-Code': CODE },
-    data: { officer: 'A. Das', name, contractor: 'Test Works', latitude: 21.5, longitude: 84, width_m: 8, max_gap_m: 1.5, deadline: '23:30', depth_m: 1, in_lane: true, lit: false },
+    data: { name, contractor: 'Test Works', latitude: 21.5, longitude: 84, width_m: 8, max_gap_m: 1.5, deadline: '23:30', depth_m: 1, in_lane: true, lit: false },
   })
   expect(answer.status()).toBe(201)
   return (await answer.json()) as { id: string; record_key: string }
@@ -24,7 +24,7 @@ test('the control room fits every screen, with every detail open', async ({ page
   await enterControlRoom(page)
   await expect(page.locator('.card').first()).toContainText('Water pipe trench by the bus stop')
   await expect(page.getByText('2 sites need someone now')).toBeVisible()
-  await expect(page.locator('.card').filter({ hasText: 'Example' })).toHaveCount(7)
+  await expect(page.locator('.card').filter({ has: page.locator('.tag', { hasText: 'Example' }) })).toHaveCount(7)
   await page.locator('details').evaluateAll((all) => all.forEach((d) => ((d as HTMLDetailsElement).open = true)))
   await fitsEveryScreen(page)
 })
@@ -45,20 +45,12 @@ test('the page for adding a road work fits every screen, before and after the pl
 })
 
 test('the rider map fits every screen and lists what the pins show', async ({ page }) => {
+  await asGuest(page)
   await page.goto(`${DEMO}/map`)
   await expect(page.getByText('Water pipe trench by the bus stop')).toBeVisible()
   await expect(page.getByText('A clear map does not mean a clear road.')).toBeVisible()
   expect(await page.locator('.pin').count()).toBe(await page.locator('.hazards li').count())
   await fitsEveryScreen(page)
-})
-
-test('a wrong engineer code shows nothing', async ({ page }) => {
-  await page.goto(`${DEMO}/control`)
-  await page.getByLabel('Your name').fill('Someone')
-  await page.getByLabel('Engineer code').fill('गलत code')
-  await page.getByRole('button', { name: 'Open the control room' }).click()
-  await expect(page.getByRole('alert').getByText('code isn’t right')).toBeVisible()
-  await expect(page.locator('.card')).toHaveCount(0)
 })
 
 /** Fills in everything except the place. */
@@ -73,7 +65,7 @@ async function describeSite(page: Page, name: string) {
 async function savedPlace(page: Page, name: string) {
   await page.getByRole('button', { name: 'Start watching this site' }).click()
   await expect(page.locator('.card').filter({ hasText: name })).toContainText('Not proven yet')
-  const sites = await (await page.request.get(`${DEMO}/api/sites`, { headers: { 'X-Engineer-Code': CODE } })).json()
+  const sites = await (await page.request.get(`${DEMO}/api/sites`)).json()
   const { latitude, longitude } = sites.find((s: { name: string }) => s.name === name)
   return [latitude, longitude]
 }
@@ -169,7 +161,7 @@ test('the guard’s phone gives the location and the engineer confirms the pin',
   await fitsEveryScreen(page)
   await card.getByRole('button', { name: 'Confirm this spot' }).click()
   await expect(card.locator('.map')).toHaveCount(0)
-  await expect(card).toContainText('Location confirmed by A. Das')
+  await expect(card).toContainText('Location confirmed by Example engineer')
   await guard.reload()
   await expect(guard.getByRole('button', { name: 'Open the camera' })).toBeVisible()
   await expect(guard.getByRole('button', { name: 'Send it again' })).toHaveCount(0)
@@ -211,30 +203,106 @@ test('a road work closes only with a photo', async ({ page }) => {
   await expect(card).toHaveCount(0)
 })
 
-test('a rider is warned once near a hazard, and told when warnings stop', async ({ page, context }) => {
-  await page.addInitScript(() => {
-    const said: string[] = []
-    Object.assign(window, { said })
-    window.speechSynthesis.speak = (words) => { said.push(words.text) }
+test('a rider sees where they are and what is near, without starting the warnings', async ({ page, context }) => {
+  await asGuest(page)
+  await page.addInitScript(() => { navigator.permissions.query = async () => ({ state: 'prompt' }) as PermissionStatus })
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 20.2975, longitude: 85.8246, accuracy: 12 })
+  const sent: string[] = []
+  page.on('request', (r) => { if (!r.url().includes('tile.openstreetmap')) sent.push(r.url() + (r.postData() ?? '')) })
+  await page.goto(`${DEMO}/map`)
+  await expect(page.getByText('Water pipe trench by the bus stop')).toBeVisible()
+  await expect(page.locator('.me')).toHaveCount(0) // nobody is located before they ask
+  await page.getByRole('button', { name: 'Show where I am' }).click()
+  await expect(page.locator('.me')).toBeInViewport()
+  const near = page.locator('.hazards').first()
+  await expect(near.locator('li').first()).toContainText('Water pipe trench by the bus stop')
+  await expect(near.locator('li').first()).toContainText('110 m away')
+  await expect(near).not.toContainText('Culvert widening')
+  await expect(page.locator('.hazards').nth(1)).toContainText('Culvert widening')
+  await expect(page.locator('.alarm')).toHaveCount(0)
+  await fitsEveryScreen(page)
+
+  // The person stays in the middle while moving, until they move the map themselves.
+  const offCentre = () => page.evaluate(() => {
+    const map = document.querySelector('.map')!.getBoundingClientRect()
+    const me = document.querySelector('.me')!.getBoundingClientRect()
+    return Math.hypot(me.x + me.width / 2 - map.x - map.width / 2, me.y + me.height / 2 - map.y - map.height / 2)
   })
-  const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Centre on me' }).click()
+  await expect.poll(offCentre).toBeLessThan(3)
+  await context.setGeolocation({ latitude: 20.2985, longitude: 85.8252, accuracy: 12 })
+  await expect(near.locator('li').first()).toContainText('230 m away')
+  await expect.poll(offCentre).toBeLessThan(3)
+
+  // Far from everything, an empty list must not look like good news.
+  await context.setGeolocation({ latitude: 19.3, longitude: 84.8, accuracy: 900 })
+  await expect(page.getByText('That doesn’t mean the road is clear.')).toBeVisible()
+  await expect(page.getByText('only known to within about 900 m')).toBeVisible()
+  await page.getByRole('button', { name: 'Hide my location' }).click()
+  await expect(page.locator('.me')).toHaveCount(0)
+  expect(sent.filter((r) => /19\.3|20\.29[78]/.test(r))).toEqual([])
+})
+
+test('hazards that load after the location still come into view', async ({ page, context }) => {
+  await asGuest(page)
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 20.2905, longitude: 85.8262, accuracy: 12 })
+  let release = () => {}
+  const held = new Promise<void>((done) => { release = done })
+  await page.route('**/api/map', async (route) => { await held; await route.continue() })
+  await page.goto(`${DEMO}/map`)
+  await expect(page.locator('.me')).toBeVisible()
+  release()
+  await expect(page.locator('.hazards').first()).toContainText('Open manhole')
+  const outside = () => page.evaluate(() => {
+    const map = document.querySelector('.map')!.getBoundingClientRect()
+    return ['Water pipe trench', 'Open manhole'].filter((name) => {
+      const pin = document.querySelector(`.pin[title^="${name}"]`)!.getBoundingClientRect()
+      return pin.left < map.left || pin.right > map.right || pin.top < map.top || pin.bottom > map.bottom
+    })
+  })
+  await expect.poll(outside).toEqual([])
+})
+
+test('someone who allowed location before is shown at once, and a refusal says why', async ({ page, context }) => {
+  await asGuest(page)
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 20.2975, longitude: 85.8246, accuracy: 12 })
+  await page.goto(`${DEMO}/map`)
+  await expect(page.locator('.me')).toBeVisible()
+  await page.addInitScript(() => {
+    navigator.geolocation.watchPosition = (_, fail) => { setTimeout(() => fail?.({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError)); return 1 }
+  })
+  await page.reload()
+  await expect(page.getByText('Location is switched off for this page')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show where I am' })).toBeVisible()
+  await expect(page.locator('.me')).toHaveCount(0)
+})
+
+test('a rider is warned once near a hazard, and told when warnings stop', async ({ page, context }) => {
+  const said = await hearVoice(page)
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation({ latitude: 20.35, longitude: 85.8246 }) // 6 km away
+  await asGuest(page)
   await page.goto(`${DEMO}/map`)
   await page.getByRole('button', { name: 'Warn me as I ride' }).click()
-  await expect(page.getByRole('heading', { name: 'Nearest first' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Within 2 km of you' })).toBeVisible()
   await expect(page.locator('.alarm')).toHaveCount(0)
   await context.setGeolocation({ latitude: 20.2985, longitude: 85.8246 })
   await expect(page.locator('.alarm')).toContainText('Water pipe trench by the bus stop, 220 m away')
   await context.setGeolocation({ latitude: 20.298, longitude: 85.8246 })
   await expect(page.locator('.alarm')).toContainText('170 m away')
-  expect(await said()).toEqual(['Warnings are on.', 'Slow down. Water pipe trench by the bus stop, 220 metres away.'])
+  await expect.poll(said).toEqual(['warnings-on', 'road-work', 'in-200'])
   await page.getByRole('button', { name: 'Stop the warnings' }).click()
   await expect(page.locator('.alarm')).toHaveCount(0)
+  await expect.poll(said).toEqual(['warnings-on', 'road-work', 'in-200', 'warnings-off'])
 })
 
 test('losing the server never looks like an empty road', async ({ page }) => {
   await page.route('**/api/map', (route) => route.abort())
+  await asGuest(page)
   await page.goto(`${DEMO}/map`)
   await expect(page.getByRole('alert').getByText('The map can’t be shown.')).toBeVisible()
   await expect(page.getByText('None are registered')).toHaveCount(0)

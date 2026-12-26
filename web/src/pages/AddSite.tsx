@@ -1,15 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { EngineerGate } from '../components/EngineerGate'
 import { WhereIsIt, type Chosen } from '../components/WhereIsIt'
-import { call, type Engineer } from '../lib/api'
+import { call } from '../lib/api'
+import { useFresh } from '../lib/useFresh'
 
 export function AddSite() {
-  return <EngineerGate title="Add a road work">{(engineer) => <Form engineer={engineer} />}</EngineerGate>
-}
-
-function Form({ engineer }: { engineer: Engineer }) {
   const go = useNavigate()
+  const contractors = useFresh<{ id: string; name: string }[]>('/contractors', 60_000)
   const [place, setPlace] = useState<Chosen | null>(null)
   const [crewSends, setCrewSends] = useState(false)
   const [problem, setProblem] = useState('')
@@ -26,7 +23,7 @@ function Form({ engineer }: { engineer: Engineer }) {
     setSaving(true)
     try {
       await call('/sites', {
-        officer: engineer.name, name: form.get('name'), contractor: form.get('contractor'), latitude: place?.latitude, longitude: place?.longitude,
+        name: form.get('name'), contractor: form.get('contractor'), latitude: place?.latitude, longitude: place?.longitude,
         width_m: number('width_m'), max_gap_m: number('max_gap_m'), depth_m: number('depth_m'), deadline: form.get('deadline'),
         in_lane: form.get('in_lane') === 'yes', lit: form.get('lit') === 'yes',
       })
@@ -52,7 +49,9 @@ function Form({ engineer }: { engineer: Engineer }) {
         ) : <WhereIsIt chosen={place} onChoose={setPlace} onLeaveToCrew={() => { setPlace(null); setCrewSends(true) }} />}
         <div className="fields">
           <label className="field"><span>Name people will recognise</span><input name="name" required minLength={3} maxLength={120} autoComplete="off" /></label>
-          <label className="field"><span>Contractor</span><input name="contractor" required minLength={2} maxLength={120} autoComplete="off" /></label>
+          <label className="field"><span>Contractor</span><input name="contractor" list="contractors" required minLength={2} maxLength={120} autoComplete="off" aria-describedby="contractor-hint" /></label>
+          <datalist id="contractors">{contractors.data?.map((c) => <option key={c.id} value={c.name} />)}</datalist>
+          <p className="aside" id="contractor-hint">Pick one from the list, or type a new name to invite them.</p>
           <div className="pair">
             <label className="field"><span>Width facing riders, in metres</span><input name="width_m" type="number" inputMode="decimal" required min="0.3" max="60" step="0.1" defaultValue="5" /></label>
             <label className="field"><span>Widest gap allowed, in metres</span><input name="max_gap_m" type="number" inputMode="decimal" required min="0.1" max="30" step="0.1" defaultValue="1.5" /></label>

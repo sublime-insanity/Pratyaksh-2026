@@ -2,13 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '../components/Icon'
 import { NightRoad } from '../components/NightRoad'
-
-const PLACES = [
-  { to: '/report', where: 'Next to a hazard', what: 'Report a pothole, an open manhole or an unsafe road work with a photo.' },
-  { to: '/record', where: 'At the road work', what: 'Record tonight’s video to show that riders can see the barriers.' },
-  { to: '/control', where: 'In the office', what: 'See which sites are proven, which failed, and which have gone silent.' },
-  { to: '/map', where: 'On the road', what: 'Check for road works near you that nobody has proven tonight.' },
-]
+import { PARTIES } from './SignIn'
 
 export function Home() {
   const [torch, setTorch] = useState(false)
@@ -30,13 +24,13 @@ export function Home() {
       </section>
 
       <section className="wrap places" aria-labelledby="places-title">
-        <h2 id="places-title">Where are you tonight?</h2>
+        <h2 id="places-title">Who are you?</h2>
         <ul>
-          {PLACES.map((p) => (
-            <li key={p.to}>
-              <Link to={p.to}>
-                <strong>{p.where}</strong>
-                <span>{p.what}</span>
+          {PARTIES.map((p) => (
+            <li key={p.role}>
+              <Link to={`/signin/${p.role}`}>
+                <strong>{p.name}</strong>
+                <span>{p.does}</span>
                 <Icon name="arrow" />
               </Link>
             </li>

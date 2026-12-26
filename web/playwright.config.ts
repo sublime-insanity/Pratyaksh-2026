@@ -16,7 +16,7 @@ export default defineConfig({
     {
       command: `.venv/bin/python -m uvicorn server.app:app --port ${PORT}`,
       cwd: '..',
-      env: { PRATYAKSH_DATA: process.env.PRATYAKSH_TEST_DATA ??= mkdtempSync(join(tmpdir(), 'pratyaksh-test-')) },
+      env: { PRATYAKSH_DATA: process.env.PRATYAKSH_TEST_DATA ??= mkdtempSync(join(tmpdir(), 'pratyaksh-test-')), PRATYAKSH_CODE: 'layout-test' },
       url: `http://127.0.0.1:${PORT}/api/health`,
     },
     {

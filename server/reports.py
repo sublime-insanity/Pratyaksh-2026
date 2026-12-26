@@ -11,16 +11,15 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, StringConstraints
 
-from .access import engineers_only
 from .clock import night_of
 from .danger import level, report_points
 from .hazards import look_for_hazard
+from .people import Anyone, Engineer, engineers_only
 from .store import Store
 
 router = APIRouter(prefix="/api/reports")
 
 LONGEST_SIDE = 1600
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
 
 
 class Kind(StrEnum):
@@ -47,6 +46,7 @@ def clean_photo(data: bytes) -> tuple[bytes, np.ndarray]:
 @router.post("", status_code=201)
 def add_report(
     request: Request,
+    person: Anyone,
     photo: Annotated[UploadFile, File()],
     kind: Annotated[Kind, Form()],
     latitude: Annotated[float | None, Form(ge=-90, le=90, allow_inf_nan=False)] = None,
@@ -70,6 +70,7 @@ def add_report(
         accuracy_m if located else None,
         place.strip(),
         note.strip(),
+        person_id=person.id if person else None,
     )
     return {"id": report_id, "status": "reported", "seen": check_photo(store, report_id, image)}
 
@@ -86,14 +87,18 @@ def check_photo(store: Store, report_id: str, image: np.ndarray) -> str:
         return "not_sure"
 
 
+@router.get("/mine")
+def my_reports(person: Anyone, request: Request) -> list[dict]:
+    """What became of the reports someone sent while signed in."""
+    if person is None:
+        raise HTTPException(401, "Sign in to see your reports.")
+    return [{key: r[key] for key in ("id", "kind", "place", "status", "received_at")} for r in request.app.state.store.reports_by(person.id)]
+
+
 # --- For engineers ---
 
 
-class Decision(BaseModel):
-    officer: Name
-
-
-class Dismissal(Decision):
+class Dismissal(BaseModel):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
 
 
@@ -122,21 +127,21 @@ def report_photo(report_id: str, request: Request) -> FileResponse:
     return FileResponse(path)
 
 
-@router.post("/{report_id}/confirm", dependencies=[Depends(engineers_only)])
-def confirm(report_id: str, decision: Decision, request: Request) -> dict:
-    return _move(request, report_id, ["reported"], "confirmed", decision.officer)
+@router.post("/{report_id}/confirm")
+def confirm(report_id: str, engineer: Engineer, request: Request) -> dict:
+    return _move(request, report_id, ["reported"], "confirmed", engineer.name)
 
 
-@router.post("/{report_id}/dismiss", dependencies=[Depends(engineers_only)])
-def dismiss(report_id: str, dismissal: Dismissal, request: Request) -> dict:
+@router.post("/{report_id}/dismiss")
+def dismiss(report_id: str, dismissal: Dismissal, engineer: Engineer, request: Request) -> dict:
     """Only for reports nobody confirmed. A confirmed hazard ends with proof of the fix."""
-    return _move(request, report_id, ["reported"], "dismissed", dismissal.officer, dismissal.reason)
+    return _move(request, report_id, ["reported"], "dismissed", engineer.name, dismissal.reason)
 
 
-@router.post("/{report_id}/fixed", dependencies=[Depends(engineers_only)])
-def fixed(report_id: str, officer: Annotated[Name, Form()], photo: Annotated[UploadFile, File()], request: Request) -> dict:
+@router.post("/{report_id}/fixed")
+def fixed(report_id: str, engineer: Engineer, photo: Annotated[UploadFile, File()], request: Request) -> dict:
     picture, _ = clean_photo(photo.file.read())
-    answer = _move(request, report_id, ["confirmed"], "fixed", officer)
+    answer = _move(request, report_id, ["confirmed"], "fixed", engineer.name)
     (request.app.state.store.folder / "fixes" / f"{report_id}.jpg").write_bytes(picture)
     return answer
 

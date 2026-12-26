@@ -12,7 +12,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
-from .access import engineers_only
+from .people import engineers_only
 
 router = APIRouter(prefix="/api/places", dependencies=[Depends(engineers_only)])
 

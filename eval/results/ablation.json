@@ -1,0 +1,76 @@
+{
+  "simulated": true,
+  "good_videos": 60,
+  "bad_or_unusable_videos": 220,
+  "without": {
+    "nothing removed": {
+      "good_passed": 53,
+      "good_wrongly_failed": 0,
+      "bad_wrongly_passed": 0,
+      "wrongly_passed_kinds": {}
+    },
+    "a new pattern each time": {
+      "good_passed": 53,
+      "good_wrongly_failed": 0,
+      "bad_wrongly_passed": 19,
+      "wrongly_passed_kinds": {
+        "old video, different pattern": 19
+      }
+    },
+    "lining up shaky frames": {
+      "good_passed": 37,
+      "good_wrongly_failed": 2,
+      "bad_wrongly_passed": 0,
+      "wrongly_passed_kinds": {}
+    },
+    "guard against steady lamps": {
+      "good_passed": 53,
+      "good_wrongly_failed": 0,
+      "bad_wrongly_passed": 0,
+      "wrongly_passed_kinds": {}
+    },
+    "comparison with the road": {
+      "good_passed": 56,
+      "good_wrongly_failed": 0,
+      "bad_wrongly_passed": 1,
+      "wrongly_passed_kinds": {
+        "one barrier has no reflector": 1
+      }
+    },
+    "the answer unknown for faint reflections": {
+      "good_passed": 53,
+      "good_wrongly_failed": 4,
+      "bad_wrongly_passed": 0,
+      "wrongly_passed_kinds": {}
+    }
+  },
+  "patterns": {
+    "possible": 432,
+    "balanced_without_run_limit": 792,
+    "closest_two_correlate": 0.714,
+    "needed_to_match": 0.85
+  },
+  "exact_95_percent_ranges": {
+    "bad videos that passed": [
+      0.0,
+      0.0166
+    ],
+    "good videos that passed": [
+      0.7743,
+      0.9518
+    ],
+    "right when it says pothole, India": [
+      0.8998,
+      0.9855
+    ],
+    "potholes found, India": [
+      0.4037,
+      0.5363
+    ]
+  },
+  "seconds_per_check_720p_one_core": {
+    "median": 0.73,
+    "slowest": 0.8,
+    "tries": 9
+  }
+}

@@ -15,7 +15,7 @@ from server.nightcheck import Outcome, Plan, Reason, check_video, new_pattern
 from server.nightcheck.check import check_frames
 from server.nightcheck.decide import decide, widest_gap
 from server.nightcheck.frames import Video
-from server.nightcheck.pattern import SECONDS, SLOT_SECONDS, SLOTS, all_patterns, is_valid, match_pattern
+from server.nightcheck.pattern import FOLLOWS, SECONDS, SLOT_SECONDS, SLOTS, all_patterns, is_valid, match_pattern
 from server.nightcheck.reflectors import Box
 
 PLAN = Plan(width_m=8, max_gap_m=1.5)
@@ -209,3 +209,10 @@ def test_a_sign_above_the_site_never_counts(x, width):
 def test_a_plan_that_could_never_fail_is_refused(width, gap):
     with pytest.raises(ValueError):
         Plan(width, gap)
+
+
+def test_even_the_two_most_alike_patterns_are_below_the_match_limit():
+    alike = np.corrcoef(np.array(all_patterns(), float))
+    np.fill_diagonal(alike, -1)
+    assert alike.max() == pytest.approx(1 - 2 / 7)
+    assert alike.max() < FOLLOWS

@@ -2,6 +2,7 @@
 
 import time
 
+import accounts
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -135,7 +136,7 @@ def test_a_dead_or_endless_short_link_is_refused():
 
 def test_only_engineers_can_look_up_places(tmp_path, monkeypatch):
     app = create_app(tmp_path / "dist", tmp_path / "data")
-    engineer = TestClient(app, headers={"X-Engineer-Code": app.state.code})
+    engineer = accounts.engineer(app)
     assert TestClient(app).post("/api/places/find", json={"text": "20.2965, 85.8246"}).status_code == 401
     assert engineer.post("/api/places/find", json={"text": "20.2965, 85.8246"}).json() == {"latitude": 20.2965, "longitude": 85.8246, "exact": True}
     refused = engineer.post("/api/places/find", json={"text": "by the temple"})

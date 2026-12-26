@@ -84,7 +84,11 @@ def decide(sure: list[Box], maybe: list[Box], plan: Plan, dull: list[Box] | None
     maybe_gap = widest_gap([*sure, *maybe], plan)
     if sure_gap.metres <= plan.max_gap_m:
         return Result(
-            Outcome.PASS, Reason.COVERED, "Reflectors shone back across the whole site.", sure_gap, sure
+            Outcome.PASS,
+            Reason.COVERED,
+            f"Reflectors shone back, with no gap wider than the {plan.max_gap_m:g} m allowed.",
+            sure_gap,
+            sure,
         )
     if maybe_gap.metres > plan.max_gap_m:
         if dull and widest_gap([*sure, *maybe, *dull], plan).metres <= plan.max_gap_m:

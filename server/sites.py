@@ -5,26 +5,26 @@ from datetime import date, datetime, timedelta
 from itertools import takewhile
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from .access import engineers_only
 from .clock import INDIA, deadline_of, night_of
 from .danger import level, site_points
 from .nights import NEEDS_SOMEONE, Proof, Status, judge_night
+from .people import Company, Contractor, Engineer, engineers_only
 from .places import Latitude, Longitude
-from .reports import Name, clean_photo
+from .reports import clean_photo
 from .store import Store
 
 router = APIRouter(prefix="/api/sites", dependencies=[Depends(engineers_only)])
+for_contractors = APIRouter(prefix="/api/my-sites")
 
 NIGHTS_SHOWN = 7
 
 
 class NewSite(BaseModel):
-    officer: Name
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=120)]
-    contractor: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
+    contractor: Company
     latitude: Latitude | None = None  # without a place, the crew's phone sends it
     longitude: Longitude | None = None
     width_m: Annotated[float, Field(gt=0.2, le=60, allow_inf_nan=False)]
@@ -48,16 +48,10 @@ class NewSite(BaseModel):
 
 
 class Excuse(BaseModel):
-    officer: Name
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
 
 
-class Handling(BaseModel):
-    officer: Name
-
-
 class Placing(BaseModel):
-    officer: Name
     latitude: Latitude
     longitude: Longitude
 
@@ -89,6 +83,7 @@ def describe(store: Store, site: sqlite3.Row) -> dict:
         "in_lane": bool(site["in_lane"]),
         "lit": bool(site["lit"]),
         "example": bool(site["example"]),
+        "contractor_joined": store.has_joined(site["contractor"]),
         "due": due.isoformat(),
         "status": status,
         "says": _says(status, due, now, last, excused.get(tonight.isoformat())),
@@ -132,52 +127,61 @@ def list_sites(request: Request) -> list[dict]:
 
 
 @router.post("", status_code=201)
-def add_site(new: NewSite, request: Request) -> dict:
+def add_site(new: NewSite, engineer: Engineer, request: Request) -> dict:
     store = _store(request)
     now = store.clock()
     tonight = night_of(now)
     # A site added after tonight's deadline owes its first proof tomorrow. Until then it shows as not proven yet.
     first = tonight if now < deadline_of(tonight, new.deadline) else tonight + timedelta(days=1)
-    site = {**new.model_dump(exclude={"officer"}), "example": False, "first_night": first.isoformat(), "place": "missing" if new.latitude is None else "confirmed"}
-    return describe(store, store.find_site(store.add_site(site, new.officer, tonight)))
+    site = {**new.model_dump(), "example": False, "first_night": first.isoformat(), "place": "missing" if new.latitude is None else "confirmed"}
+    return describe(store, store.find_site(store.add_site(site, engineer.name, tonight)))
 
 
 @router.post("/{site_id}/excuse")
-def excuse_tonight(site_id: str, excuse: Excuse, request: Request) -> dict:
+def excuse_tonight(site_id: str, excuse: Excuse, engineer: Engineer, request: Request) -> dict:
     """The night still counts as not proven. This only records who let it go, and why."""
     store = _store(request)
     site = _open_site(store, site_id)
-    store.add_action(site_id, "excused", excuse.officer, _tonight(store, site), excuse.reason)
+    store.add_action(site_id, "excused", engineer.name, _tonight(store, site), excuse.reason)
     return describe(store, site)
 
 
 @router.post("/{site_id}/handling")
-def handling(site_id: str, who: Handling, request: Request) -> dict:
+def handling(site_id: str, engineer: Engineer, request: Request) -> dict:
     store = _store(request)
     site = _open_site(store, site_id)
-    store.add_action(site_id, "handling", who.officer, _tonight(store, site))
+    store.add_action(site_id, "handling", engineer.name, _tonight(store, site))
     return describe(store, site)
 
 
 @router.post("/{site_id}/place")
-def confirm_place(site_id: str, placing: Placing, request: Request) -> dict:
+def confirm_place(site_id: str, placing: Placing, engineer: Engineer, request: Request) -> dict:
     """The engineer sends back the pin they checked, so a place the crew changed meanwhile is never confirmed by accident."""
     store = _store(request)
     site = _open_site(store, site_id)
-    store.place_site(site_id, placing.latitude, placing.longitude, None, placing.officer, _tonight(store, site))
+    store.place_site(site_id, placing.latitude, placing.longitude, None, engineer.name, _tonight(store, site))
     return describe(store, _open_site(store, site_id))
 
 
 @router.post("/{site_id}/close")
-def close_site(site_id: str, officer: Annotated[Name, Form()], photo: Annotated[UploadFile, File()], request: Request) -> dict:
+def close_site(site_id: str, engineer: Engineer, photo: Annotated[UploadFile, File()], request: Request) -> dict:
     """A site closes only with a photo of the finished road and an engineer's name."""
     store = _store(request)
     _open_site(store, site_id)
     picture, _ = clean_photo(photo.file.read())
     (store.folder / "fixes" / f"{site_id}.jpg").write_bytes(picture)
-    if not store.close_site(site_id, officer, night_of(store.clock())):
+    if not store.close_site(site_id, engineer.name, night_of(store.clock())):
         raise HTTPException(409, "This site is already closed.")
     return {"status": "closed"}
+
+
+@for_contractors.get("")
+def list_my_sites(contractor: Contractor, request: Request) -> list[dict]:
+    """A contractor sees only their own sites, and not the engineers' notes or how sites are ranked."""
+    store = _store(request)
+    found = sorted((describe(store, s) for s in store.open_sites_of(contractor.name)), key=lambda s: (not s["needs_someone"], s["due"], s["name"]))
+    shown = ("id", "record_key", "name", "width_m", "max_gap_m", "due", "status", "says", "needs_someone", "nights", "picture", "place", "example")
+    return [{key: s[key] for key in shown} for s in found]
 
 
 def _tonight(store: Store, site: sqlite3.Row) -> date:

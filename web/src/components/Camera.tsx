@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { call, NoAnswer } from '../lib/api'
 import { closeCamera, openTorchCamera, recordPattern } from '../lib/camera'
+import { say } from '../lib/voice'
 import type { Answer } from './CheckAnswer'
 
 type Guide = { left: number; right: number; top: number; bottom: number }
@@ -41,6 +42,7 @@ export function Camera({ ask, onAnswer, onClose }: { ask: () => Promise<Check>; 
         setGuide(box)
         if (video.current) video.current.srcObject = opened
         setStage('ready')
+        say('fit-site')
       },
       (error) => {
         if (!leaving.signal.aborted) fail(error)
@@ -55,6 +57,7 @@ export function Camera({ ask, onAnswer, onClose }: { ask: () => Promise<Check>; 
 
   async function send(id: string, recording: Blob) {
     setStage('checking')
+    say('checking')
     setUnsent(null)
     const form = new FormData()
     form.append('video', recording, 'night-check')
@@ -62,7 +65,10 @@ export function Camera({ ask, onAnswer, onClose }: { ask: () => Promise<Check>; 
       const answer = await call<Answer>(`/night-checks/${id}/video`, form)
       if (!closed.current.signal.aborted) onAnswer(answer)
     } catch (error) {
-      if (error instanceof NoAnswer) setUnsent({ id, video: recording })
+      if (error instanceof NoAnswer) {
+        setUnsent({ id, video: recording })
+        if (!closed.current.signal.aborted) say('not-sent')
+      }
       fail(error)
     }
   }
@@ -74,6 +80,7 @@ export function Camera({ ask, onAnswer, onClose }: { ask: () => Promise<Check>; 
       const check = await ask()
       setSeconds((check.pattern.length * check.slot_ms) / 1000)
       setStage('recording')
+      say('recording')
       const recording = await recordPattern(stream.current, check.pattern, check.slot_ms, closed.current.signal)
       await send(check.id, recording)
     } catch (error) {

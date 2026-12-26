@@ -9,7 +9,7 @@ os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(80_000_000))
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import checks, places, reports, rider_map, sites
+from . import checks, people, places, reports, rider_map, sites
 from .access import engineer_code
 from .clock import Clock, clock_from_settings, real_clock
 from .store import Store
@@ -24,6 +24,7 @@ def create_app(web_build: Path = WEB_BUILD, data: Path = DATA, clock: Clock = re
     app = FastAPI(title="Pratyaksh")
     app.state.store = Store(data, clock)
     app.state.code = engineer_code(data)
+    app.state.guesses = people.Guesses(clock)
     demo = "PRATYAKSH_DEMO_CLOCK" in os.environ
     web_build = web_build.resolve()
 
@@ -37,9 +38,11 @@ def create_app(web_build: Path = WEB_BUILD, data: Path = DATA, clock: Clock = re
                 return JSONResponse({"detail": "This file is too large."}, 413)
         return await call_next(request)
 
+    app.include_router(people.router)
     app.include_router(checks.router)
     app.include_router(reports.router)
     app.include_router(sites.router)
+    app.include_router(sites.for_contractors)
     app.include_router(places.router)
     app.include_router(rider_map.router)
 

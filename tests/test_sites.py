@@ -4,18 +4,19 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta
 
+import accounts
 import cv2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from eval.demo import SITES, SetClock, fill
+from eval.demo import PASSWORD, SITES, SetClock, fill
 from eval.simulate import Scene, full_row, render, save
 from server.app import create_app
 from server.clock import INDIA
 
 NEW = {
-    "officer": "A. Das", "name": "Pipe trench", "contractor": "Test Works", "latitude": 20.3, "longitude": 85.8, "width_m": 8,
+    "name": "Pipe trench", "contractor": "Test Works", "latitude": 20.3, "longitude": 85.8, "width_m": 8,
     "max_gap_m": 1.5, "deadline": "20:00", "depth_m": 1.2, "in_lane": True, "lit": False,
 }
 ROW = full_row()
@@ -39,7 +40,7 @@ def public(app):
 
 @pytest.fixture
 def engineer(app):
-    return TestClient(app, headers={"X-Engineer-Code": app.state.code})
+    return accounts.engineer(app)
 
 
 def at(clock, hour, minute=0, day=25):
@@ -95,10 +96,10 @@ def test_a_failed_video_shows_why_and_a_late_fix_stays_late(engineer, public, cl
     assert only(public, "/api/map")["state"] == "not_proven"
 
 
-def test_a_practice_video_never_counts_for_a_site(engineer, public, clock, tmp_path):
+def test_a_practice_video_never_counts_for_a_site(app, engineer, public, clock, tmp_path):
     engineer.post("/api/sites", json=NEW)
     at(clock, 19)
-    check = public.post("/api/night-checks/practice", json={"width_m": 8, "max_gap_m": 1.5}).json()
+    check = accounts.contractor(app, engineer).post("/api/night-checks/practice", json={"width_m": 8, "max_gap_m": 1.5}).json()
     save(render(Scene(ROW), tuple(check["pattern"]))[0], 30, tmp_path / "v.mp4")
     assert public.post(f"/api/night-checks/{check['id']}/video", files={"video": (tmp_path / "v.mp4").read_bytes()}).json()["outcome"] == "pass"
     assert only(engineer)["status"] == "waiting"
@@ -107,8 +108,8 @@ def test_a_practice_video_never_counts_for_a_site(engineer, public, clock, tmp_p
 def test_an_excuse_keeps_the_officers_name_and_the_public_warning(engineer, public, clock):
     site = engineer.post("/api/sites", json=NEW).json()
     at(clock, 21)
-    assert engineer.post(f"/api/sites/{site['id']}/excuse", json={"officer": "A. Das", "reason": ""}).status_code == 422
-    seen = engineer.post(f"/api/sites/{site['id']}/excuse", json={"officer": "A. Das", "reason": "Flooded"}).json()
+    assert engineer.post(f"/api/sites/{site['id']}/excuse", json={"reason": ""}).status_code == 422
+    seen = engineer.post(f"/api/sites/{site['id']}/excuse", json={"reason": "Flooded"}).json()
     assert (seen["status"], seen["says"]) == ("excused", "Excused by A. Das: Flooded")
     assert only(public, "/api/map")["state"] == "not_proven"
     at(clock, 20, 1, day=26)
@@ -127,10 +128,10 @@ def test_a_site_added_after_the_deadline_owes_proof_tomorrow_and_is_not_proven_u
 def test_closing_needs_a_photo_and_a_name_and_ends_the_crews_link(engineer, public, clock):
     site = engineer.post("/api/sites", json=NEW).json()
     close = f"/api/sites/{site['id']}/close"
-    assert engineer.post(close, data={"officer": "A. Das"}).status_code == 422
-    assert engineer.post(close, data={"officer": "A. Das"}, files={"photo": b"not a photo"}).status_code == 422
+    assert engineer.post(close).status_code == 422
+    assert engineer.post(close, files={"photo": b"not a photo"}).status_code == 422
     assert only(public, "/api/map")
-    assert engineer.post(close, data={"officer": "A. Das"}, files={"photo": PHOTO}).status_code == 200
+    assert engineer.post(close, files={"photo": PHOTO}).status_code == 200
     assert public.get("/api/map").json() == [] == engineer.get("/api/sites").json()
     assert public.post(f"/api/night-checks/for/{site['record_key']}").status_code == 410
 
@@ -139,14 +140,13 @@ def test_a_confirmed_hazard_stays_on_the_map_until_the_fix_is_proven(engineer, p
     where = {"latitude": 20.3, "longitude": 85.8}
     report = public.post("/api/reports", data={"kind": "open_manhole", "note": "private words", **where}, files={"photo": PHOTO}).json()["id"]
     pin = only(public, "/api/map")
-    assert pin == {"what": "Open manhole", "state": "reported", "example": False, **where}  # nothing the reporter wrote
-    who = {"officer": "A. Das"}
-    assert engineer.post(f"/api/reports/{report}/fixed", data=who, files={"photo": PHOTO}).status_code == 409
-    assert engineer.post(f"/api/reports/{report}/confirm", json=who).json() == {"status": "confirmed"}
-    assert engineer.post(f"/api/reports/{report}/dismiss", json={**who, "reason": "made a mistake"}).status_code == 409
-    assert engineer.post(f"/api/reports/{report}/fixed", data=who).status_code == 422
+    assert pin == {"what": "Open manhole", "kind": "open_manhole", "state": "reported", "example": False, **where}  # nothing the reporter wrote
+    assert engineer.post(f"/api/reports/{report}/fixed", files={"photo": PHOTO}).status_code == 409
+    assert engineer.post(f"/api/reports/{report}/confirm").json() == {"status": "confirmed"}
+    assert engineer.post(f"/api/reports/{report}/dismiss", json={"reason": "made a mistake"}).status_code == 409
+    assert engineer.post(f"/api/reports/{report}/fixed").status_code == 422
     assert only(public, "/api/map")["state"] == "confirmed"
-    assert engineer.post(f"/api/reports/{report}/fixed", data=who, files={"photo": PHOTO}).status_code == 200
+    assert engineer.post(f"/api/reports/{report}/fixed", files={"photo": PHOTO}).status_code == 200
     assert public.get("/api/map").json() == []
 
 
@@ -174,7 +174,7 @@ def test_the_crews_phone_gives_the_place_and_the_engineer_confirms_the_pin(engin
 
     # The crew moves it while the engineer is looking: the engineer's pin is the one that counts.
     assert public.post(f"{crew}/place", json={**SPOT, "latitude": 20.4}).status_code == 200
-    checked = {"officer": "A. Das", "latitude": 20.2965, "longitude": 85.8246}
+    checked = {"latitude": 20.2965, "longitude": 85.8246}
     assert engineer.post(f"/api/sites/{site['id']}/place", json=checked).json()["place"] == "confirmed"
     pin = only(public, "/api/map")
     assert (pin["latitude"], pin["state"]) == (20.2965, "proven")
@@ -185,7 +185,7 @@ def test_the_crews_phone_gives_the_place_and_the_engineer_confirms_the_pin(engin
 
 def test_an_engineer_can_place_a_site_without_the_crew_but_nobody_else_can(engineer, public):
     site = engineer.post("/api/sites", json=UNPLACED).json()
-    spot = {"officer": "A. Das", "latitude": 20.3, "longitude": 85.8}
+    spot = {"latitude": 20.3, "longitude": 85.8}
     assert public.post(f"/api/sites/{site['id']}/place", json=spot).status_code == 401
     assert engineer.post(f"/api/sites/{site['id']}/place", json={**spot, "latitude": 95}).status_code == 422
     assert public.get("/api/map").json() == []
@@ -195,9 +195,9 @@ def test_an_engineer_can_place_a_site_without_the_crew_but_nobody_else_can(engin
 
 def test_a_closed_site_takes_no_place(engineer, public):
     site = engineer.post("/api/sites", json=UNPLACED).json()
-    engineer.post(f"/api/sites/{site['id']}/close", data={"officer": "A. Das"}, files={"photo": PHOTO})
+    engineer.post(f"/api/sites/{site['id']}/close", files={"photo": PHOTO})
     assert public.post(f"/api/night-checks/for/{site['record_key']}/place", json=SPOT).status_code == 410
-    assert engineer.post(f"/api/sites/{site['id']}/place", json={"officer": "A. Das", "latitude": 20.3, "longitude": 85.8}).status_code == 404
+    assert engineer.post(f"/api/sites/{site['id']}/place", json={"latitude": 20.3, "longitude": 85.8}).status_code == 404
 
 
 def test_older_databases_keep_every_site_and_then_accept_one_without_a_place(tmp_path, clock):
@@ -211,9 +211,9 @@ def test_older_databases_keep_every_site_and_then_accept_one_without_a_place(tmp
             " closed INTEGER NOT NULL DEFAULT 0)"
         )
         db.execute("INSERT INTO sites VALUES ('a', 'key', 'Old trench', 'Works', 20.3, 85.8, 8, 1.5, '20:00', 1, 1, 0, 0, '2026-12-25', 0)")
-    for _ in range(2):  # opening it again changes nothing
+    for opened in range(2):  # opening it again changes nothing
         app = create_app(tmp_path / "dist", folder, clock)
-        engineer = TestClient(app, headers={"X-Engineer-Code": app.state.code})
+        engineer = accounts.engineer(app, username=f"engineer{opened}")
         old = only(engineer)
         assert (old["name"], old["latitude"], old["record_key"], old["place"]) == ("Old trench", 20.3, "key", "confirmed")
     assert engineer.post("/api/sites", json=UNPLACED).status_code == 201
@@ -222,21 +222,20 @@ def test_older_databases_keep_every_site_and_then_accept_one_without_a_place(tmp
 def test_only_engineers_can_see_or_change_records(engineer, public):
     site = engineer.post("/api/sites", json=NEW).json()
     report = public.post("/api/reports", data={"kind": "pothole", "place": "Gate 2"}, files={"photo": PHOTO}).json()["id"]
-    who = {"officer": "A. Das", "reason": "because"}
+    who = {"reason": "because"}
     for address in ("/api/sites", "/api/reports"):
         assert public.get(address).status_code == 401
-        assert public.get(address, headers={"X-Engineer-Code": "wrong"}).status_code == 401
     assert public.post("/api/sites", json=NEW).status_code == 401
     for address in (f"/api/sites/{site['id']}/excuse", f"/api/sites/{site['id']}/handling", f"/api/reports/{report}/confirm", f"/api/reports/{report}/dismiss"):
         assert public.post(address, json=who).status_code == 401
     for address in (f"/api/sites/{site['id']}/close", f"/api/reports/{report}/fixed"):
-        assert public.post(address, data=who, files={"photo": PHOTO}).status_code == 401
+        assert public.post(address, files={"photo": PHOTO}).status_code == 401
     crew = public.get(f"/api/night-checks/for/{site['record_key']}").json()
     assert set(crew) == {"name", "width_m", "max_gap_m", "due", "status", "says", "example", "place"}
     assert public.get("/api/night-checks/for/guess").status_code == 404
 
 
-@pytest.mark.parametrize("wrong", [{"deadline": "07:00"}, {"deadline": "24:00"}, {"max_gap_m": 9}, {"officer": " "}, {"latitude": 91}, {"latitude": None}, {"name": ""}])
+@pytest.mark.parametrize("wrong", [{"deadline": "07:00"}, {"deadline": "24:00"}, {"max_gap_m": 9}, {"contractor": " "}, {"latitude": 91}, {"latitude": None}, {"name": ""}])
 def test_a_site_with_wrong_details_is_refused(engineer, wrong):
     assert engineer.post("/api/sites", json={**NEW, **wrong}).status_code == 422
 
@@ -245,7 +244,8 @@ def test_the_demo_shows_every_status_and_labels_everything_as_an_example(tmp_pat
     now = datetime(2026, 12, 25, 21, 30, tzinfo=INDIA)
     fill(tmp_path / "data", now)
     app = create_app(tmp_path / "dist", tmp_path / "data", lambda: now + timedelta(minutes=1))
-    client = TestClient(app, headers={"X-Engineer-Code": app.state.code})
+    client = TestClient(app)
+    assert client.post("/api/session", json={"role": "engineer", "username": "engineer", "password": PASSWORD}).status_code == 200
     sites = client.get("/api/sites").json()
     assert len(sites) == len(SITES)
     assert sorted(s["status"] for s in sites) == ["excused", "failed", "proven", "silent", "waiting"]

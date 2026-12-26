@@ -5,7 +5,7 @@
 # ./run.sh dev    live reload while editing
 # ./run.sh test   run every check
 # ./run.sh examples  check four simulated night videos and explain each answer
-# ./run.sh results   measure the night checker again (takes several minutes)
+# ./run.sh results   measure the night checker again, then with each part switched off (takes several minutes)
 set -eu
 cd "$(dirname "$0")"
 PORT="${PORT:-8000}"
@@ -22,7 +22,9 @@ if ! cmp -s requirements.txt .venv/installed.txt; then
 fi
 case "$mode" in
   examples) exec .venv/bin/python -m eval.examples ;;
-  results) exec .venv/bin/python -m eval.night_checker final ;;
+  results)
+    .venv/bin/python -m eval.night_checker final
+    exec .venv/bin/python -m eval.ablation ;;
 esac
 
 # Demo data goes to a new temporary folder, so it never mixes with real records.
@@ -42,7 +44,7 @@ fi
 serve() {
   host="$1"; shift
   [ "${demo:-}" = yes ] && .venv/bin/python -m eval.demo
-  echo "Engineer code for the control room: $(.venv/bin/python -m server.access)"
+  echo "Engineer code, needed once to create an engineer account: $(.venv/bin/python -m server.access)"
   exec .venv/bin/python -m uvicorn server.app:app --host "$host" --port "$PORT" "$@"
 }
 

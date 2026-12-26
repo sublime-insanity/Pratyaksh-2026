@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 from .clock import night_of
 from .nightcheck import Outcome, Plan, check_video, new_pattern
 from .nightcheck.pattern import SLOT_SECONDS
+from .people import Contractor
 from .places import Latitude, Longitude
 from .sites import describe
 from .store import Store
@@ -43,7 +44,7 @@ def guide_box() -> dict[str, float]:
 
 
 @router.post("/practice", status_code=201)
-def ask_for_practice_check(plan: PracticePlan, request: Request) -> dict:
+def ask_for_practice_check(plan: PracticePlan, contractor: Contractor, request: Request) -> dict:
     pattern = new_pattern()
     return _asked(_store(request).ask_for_check(pattern, plan.width_m, plan.max_gap_m), pattern)
 

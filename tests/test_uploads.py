@@ -2,6 +2,7 @@
 
 import sqlite3
 
+import accounts
 import cv2
 import numpy as np
 import pytest
@@ -22,7 +23,7 @@ def app(tmp_path):
 
 @pytest.fixture
 def client(app):
-    return TestClient(app)
+    return accounts.contractor(app, accounts.engineer(app))  # practice checks are for contractors
 
 
 def _rows(tmp_path, table):

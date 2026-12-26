@@ -1,8 +1,8 @@
 import { useFakeCamera } from './fake-camera'
-import { expect, layoutProblems, SCREENS, test, type Page } from './problems'
+import { asGuest, expect, layoutProblems, SCREENS, signIn, test, type Page } from './problems'
 
 async function openCamera(page: Page) {
-  await page.goto('/record')
+  await signIn(page, 'contractor', '/record')
   await page.getByRole('button', { name: 'Open the camera' }).click()
 }
 
@@ -26,7 +26,7 @@ test('a full row of reflectors gets a pass, clearly marked as practice', async (
 
 test('a missing barrier fails', async ({ page }) => {
   await useFakeCamera(page, { torch: true, gapAt: 2 })
-  await page.goto('/record')
+  await signIn(page, 'contractor', '/record')
   await page.getByLabel('Widest gap allowed').fill('0.5')
   await page.getByRole('button', { name: 'Open the camera' }).click()
   await page.getByRole('button', { name: 'Start recording' }).click()
@@ -80,6 +80,7 @@ test('a report with a photo and location is saved', async ({ page, context }) =>
   await context.grantPermissions(['geolocation'])
   await context.setGeolocation({ latitude: 20.2961, longitude: 85.8245, accuracy: 9 })
   await page.setViewportSize({ width: 360, height: 800 })
+  await asGuest(page)
   await page.goto('/report')
   await page.locator('input[type=file]').setInputFiles(PHOTO)
   await expect(page.getByAltText('The photo you added')).toBeVisible()
@@ -98,6 +99,7 @@ test('a report with a photo and location is saved', async ({ page, context }) =>
 
 test('a report without a photo or a place is not sent', async ({ page, context }) => {
   await context.clearPermissions()
+  await asGuest(page)
   await page.goto('/report')
   await page.getByRole('radio', { name: 'Open manhole' }).check()
   await page.getByRole('button', { name: 'Send the report' }).click()

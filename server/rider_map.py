@@ -22,6 +22,7 @@ def pins(request: Request) -> list[dict]:
         proven = site["place"] == "confirmed" and describe(store, site)["status"] == Status.PROVEN
         found.append({
             "what": site["name"],
+            "kind": "road_work",
             "state": "proven" if proven else "not_proven",
             "latitude": site["latitude"],
             "longitude": site["longitude"],
@@ -31,6 +32,7 @@ def pins(request: Request) -> list[dict]:
         if report["latitude"] is not None:
             found.append({
                 "what": REPORTS[report["kind"]],
+                "kind": report["kind"],
                 "state": report["status"],
                 "latitude": report["latitude"],
                 "longitude": report["longitude"],

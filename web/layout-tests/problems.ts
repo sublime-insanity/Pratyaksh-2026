@@ -1,4 +1,4 @@
-import { test as base, type Page } from '@playwright/test'
+import { expect, test as base, type Page } from '@playwright/test'
 
 export { expect, type Page } from '@playwright/test'
 
@@ -14,11 +14,37 @@ export const test = base.extend({
   },
 })
 
-export async function enterControlRoom(page: Page, path = '/control') {
-  await page.goto(DEMO + path)
-  await page.getByLabel('Your name').fill('A. Das')
-  await page.getByLabel('Engineer code').fill(CODE)
-  await page.getByRole('button', { name: 'Open the control room' }).click()
+export type Role = 'rider' | 'contractor' | 'engineer'
+const EXAMPLE_PASSWORD = 'pratyaksh' // from eval/demo.py
+
+/** Signs in to an example account without going through the form, which has tests of its own. */
+export async function signIn(page: Page, role: Role, path?: string) {
+  const answer = await page.request.post(`${DEMO}/api/session`, { data: { role, username: role, password: EXAMPLE_PASSWORD } })
+  expect(answer.status()).toBe(200)
+  if (path) await page.goto(DEMO + path)
+}
+
+export const enterControlRoom = (page: Page, path = '/control') => signIn(page, 'engineer', path)
+
+/** A rider who chose to continue without an account. */
+export async function asGuest(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('pratyaksh-guest', 'yes'))
+}
+
+/** Notes which recorded lines are played, and ends each one quickly. `broken` clips fall back to the phone's own voice. */
+export async function hearVoice(page: Page, broken = false) {
+  await page.addInitScript((broken) => {
+    const said: string[] = []
+    Object.assign(window, { said })
+    HTMLMediaElement.prototype.play = async function () {
+      if (!this.dataset.line) return
+      if (broken) throw new DOMException('No sound', 'NotSupportedError')
+      said.push(this.dataset.line)
+      setTimeout(() => this.onended?.(new Event('ended')), 60)
+    }
+    window.speechSynthesis.speak = (words) => { said.push(words.text); setTimeout(() => words.onend?.(new Event('end') as SpeechSynthesisEvent), 60) }
+  }, broken)
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said)
 }
 
 /** Everything a person could miss: sideways scrolling, cut-off text, tiny buttons, hidden controls. */
@@ -51,8 +77,8 @@ export async function layoutProblems(page: Page, inside = 'body') {
 
     // The bottom tabs must not hide the end of the page.
     window.scrollTo(0, document.documentElement.scrollHeight)
-    const menu = document.querySelector('.menu')!
-    if (getComputedStyle(menu).position === 'fixed') {
+    const menu = document.querySelector('.menu')
+    if (menu && getComputedStyle(menu).position === 'fixed') {
       const end = document.querySelector('main')!.getBoundingClientRect().bottom
       if (end > menu.getBoundingClientRect().top + 1) found.push('the bottom tabs hide the end of the page')
     }

@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { StreetMap, type Place } from '../components/Map'
-import { metresBetween, sayDistance } from '../lib/place'
+import { metresBetween, NEARBY_M, sayDistance, type Spot } from '../lib/place'
 import { useFresh } from '../lib/useFresh'
+import { distanceLine, fetchVoice, say, stopVoice, type Line } from '../lib/voice'
 
-type Hazard = Place & { what: string; state: 'not_proven' | 'proven' | 'reported' | 'confirmed'; example: boolean }
+type Kind = 'road_work' | 'pothole' | 'open_manhole' | 'unsafe_road_work' | 'not_sure'
+type Hazard = Place & { what: string; kind: Kind; state: 'not_proven' | 'proven' | 'reported' | 'confirmed'; example: boolean }
 
 const REFRESH_MS = 30_000
 const WARN_WITHIN_M = 300 // about 27 seconds away at 40 km/h
 const WARN_AGAIN_BEYOND_M = 600
+const LOST_AFTER_MS = 5_000 // signals drop for a moment all the time
+const ROUGH_M = 200 // beyond this, distances could mislead
+
+/** Names are typed by people, so the recorded voice says what kind of hazard it is. The name is on the screen. */
+const SPOKEN: Record<Kind, Line> = { road_work: 'road-work', pothole: 'pothole', open_manhole: 'open-manhole', unsafe_road_work: 'unsafe-road-work', not_sure: 'road-hazard' }
 
 const STATES = {
   not_proven: { mark: 'failed', sign: '!', says: 'Road work with no proof tonight. Slow down.', warn: true },
@@ -18,10 +25,14 @@ const STATES = {
 
 export function RiderMap() {
   const { data, problem } = useFresh<Hazard[]>('/map', REFRESH_MS)
-  const [me, setMe] = useState<Place | null>(null)
+  const [me, setMe] = useState<Spot | null>(null)
+  const [locating, setLocating] = useState(false)
   const [riding, setRiding] = useState(false)
   const [placeProblem, setPlaceProblem] = useState('')
+  const [talking, setTalking] = useState(0) // lines being said or waiting
   const warned = useRef(new Set<string>())
+  const lost = useRef(false) // said out loud, so its return is too
+  const losing = useRef<number | undefined>(undefined)
 
   const hazards = useMemo(
     () => (data ?? []).map((h) => ({ ...h, id: `${h.latitude},${h.longitude},${h.what}`, away: me ? metresBetween(me, h) : null })).sort((a, b) => (a.away ?? 0) - (b.away ?? 0)),
@@ -30,40 +41,120 @@ export function RiderMap() {
   const pins = useMemo(() => (data ?? []).map((h) => ({ latitude: h.latitude, longitude: h.longitude, mark: STATES[h.state].mark, sign: STATES[h.state].sign, title: `${h.what}. ${STATES[h.state].says}` })), [data])
   const near = riding ? hazards.find((h) => STATES[h.state].warn && h.away !== null && h.away <= WARN_WITHIN_M) : undefined
 
+  const nearby = hazards.filter((h) => h.away !== null && h.away <= NEARBY_M)
+  const farther = hazards.filter((h) => !nearby.includes(h))
+
   useEffect(() => {
-    if (!riding) return
-    if (!window.isSecureContext || !navigator.geolocation) {
-      setPlaceProblem('This browser can’t share your location here, so it can’t warn you.')
-      return setRiding(false)
-    }
-    setPlaceProblem('')
-    const watch = navigator.geolocation.watchPosition(
-      ({ coords }) => { setPlaceProblem(''); setMe({ latitude: coords.latitude, longitude: coords.longitude }) },
-      (error) => {
-        setMe(null) // an old position could hide a hazard that is near now
-        setPlaceProblem(error.code === error.PERMISSION_DENIED ? 'Location is switched off for this page, so it can’t warn you.' : 'Your location is lost, so warnings have stopped. Watch the road.')
-        if (error.code === error.PERMISSION_DENIED) setRiding(false)
-      },
-      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
-    )
-    return () => navigator.geolocation.clearWatch(watch)
-  }, [riding])
+    // Someone who allowed it before sees where they are at once. Nobody is asked before they tap.
+    let left = false
+    navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (!left && p.state === 'granted') setLocating(true) }, () => {})
+    return () => { left = true }
+  }, [])
+
+  /** One after another, so nothing ever cuts off a warning. */
+  const waiting = useRef(Promise.resolve())
+  const round = useRef(0)
+  function tell(...lines: Line[]) {
+    const mine = round.current
+    setTalking((n) => n + 1)
+    waiting.current = waiting.current.then(async () => {
+      if (mine === round.current) await say(...lines)
+      setTalking((n) => n - 1)
+    })
+  }
+  function hush() {
+    round.current++
+    stopVoice()
+  }
+
+  const isRiding = useRef(false)
+  isRiding.current = riding
+  useEffect(() => hush, [])
 
   useEffect(() => {
     if (!riding) return
+    // A phone that locks its screen would stop the warnings without a word.
+    let lock: WakeLockSentinel | undefined
+    let over = false
+    const keepAwake = () => {
+      if (document.hidden) return
+      navigator.wakeLock?.request('screen').then((got) => { if (over) got.release(); else lock = got }, () => {})
+    }
+    keepAwake()
+    document.addEventListener('visibilitychange', keepAwake) // the phone drops it when the page is hidden
+    return () => {
+      over = true
+      document.removeEventListener('visibilitychange', keepAwake)
+      lock?.release()
+    }
+  }, [riding])
+
+  function stopLocating() {
+    setLocating(false)
+    setRiding(false)
+    setMe(null)
+    warned.current.clear()
+  }
+
+  useEffect(() => {
+    if (!locating) return
+    if (!window.isSecureContext || !navigator.geolocation) {
+      setPlaceProblem('This browser can’t share your location here, so it can’t show where you are or warn you.')
+      return stopLocating()
+    }
+    setPlaceProblem('')
+    const watch = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        if (lost.current && isRiding.current) tell('warnings-on')
+        lost.current = false
+        clearTimeout(losing.current)
+        losing.current = undefined
+        setPlaceProblem(''); setMe({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }) },
+      (error) => {
+        setMe(null) // an old position could hide a hazard that is near now
+        const denied = error.code === error.PERMISSION_DENIED
+        setPlaceProblem(denied
+          ? 'Location is switched off for this page, so it can’t show where you are or warn you. Allow it in your browser’s site settings.'
+          : 'Your location is lost, so distances and warnings have stopped. Watch the road.')
+        const announce = () => {
+          if (!lost.current && isRiding.current) tell('location-lost')
+          lost.current = isRiding.current
+        }
+        if (denied) {
+          announce()
+          stopLocating()
+        } else losing.current ??= window.setTimeout(announce, LOST_AFTER_MS)
+      },
+      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
+    )
+    return () => {
+      navigator.geolocation.clearWatch(watch)
+      clearTimeout(losing.current)
+      losing.current = undefined
+    }
+  }, [locating])
+
+  useEffect(() => {
+    if (!riding || talking) return
     for (const h of hazards) {
       if (h.away === null || !STATES[h.state].warn) continue
       if (h.away > WARN_AGAIN_BEYOND_M) warned.current.delete(h.id)
       else if (h.away <= WARN_WITHIN_M && !warned.current.has(h.id)) {
         warned.current.add(h.id)
-        window.speechSynthesis?.speak(new SpeechSynthesisUtterance(`Slow down. ${h.what}, ${Math.max(10, Math.round(h.away / 10) * 10)} metres away.`))
+        return tell(SPOKEN[h.kind] ?? 'road-hazard', distanceLine(h.away)) // the nearest first, then the next with its distance by then
       }
     }
-  }, [hazards, riding])
+  }, [hazards, riding, talking])
+
+  useEffect(() => {
+    if (riding && problem) tell('out-of-date')
+  }, [riding, !problem])
 
   function startRiding() {
-    // Phones only allow speech after a tap, so say something now.
-    window.speechSynthesis?.speak(new SpeechSynthesisUtterance('Warnings are on.'))
+    tell('warnings-on') // phones only allow sound that starts with a tap
+    fetchVoice()
+    lost.current = false
+    setLocating(true)
     setRiding(true)
   }
 
@@ -79,30 +170,48 @@ export function RiderMap() {
         </div>
         <div className="actions">
           {riding
-            ? <button type="button" className="button quiet" onClick={() => { setRiding(false); setMe(null); warned.current.clear() }}>Stop the warnings</button>
+            ? <button type="button" className="button quiet" onClick={() => { setRiding(false); warned.current.clear(); hush(); tell('warnings-off') }}>Stop the warnings</button>
             : <button type="button" className="button" onClick={startRiding}>Warn me as I ride</button>}
+          {!riding && (locating
+            ? <button type="button" className="button quiet" onClick={() => { stopLocating(); setPlaceProblem('') }}>Hide my location</button>
+            : <button type="button" className="button quiet" onClick={() => setLocating(true)}>Show where I am</button>)}
         </div>
-        <p className="aside">{riding ? 'Listening for hazards within 300 m. Keep this page open and don’t look at the phone while you ride.' : 'Start before you set off. It speaks when a hazard is within 300 m, while this page stays open.'}</p>
+        <p className="aside">{riding ? 'Listening for hazards within 300 m. The screen stays on. Keep this page open and don’t look at the phone while you ride.' : 'Start before you set off. It speaks when a hazard is within 300 m, while this page stays open.'} Your location is never sent to Pratyaksh.</p>
         <div className="map-split">
           <StreetMap label="Map of road works and hazards" pins={pins} me={me} />
           <section aria-labelledby="list-title">
-            <h2 id="list-title">{me ? 'Nearest first' : 'All known hazards'}</h2>
+            <h2 id="list-title">{me ? `Within ${NEARBY_M / 1000} km of you` : 'All known hazards'}</h2>
+            {locating && !me && !placeProblem && <p role="status">Finding where you are…</p>}
+            {me && me.accuracy > ROUGH_M && <p className="problem">Your position is only known to within about {sayDistance(me.accuracy)}, so these distances may be wrong.</p>}
             {data?.length === 0 && <p>None are registered or reported yet.</p>}
-            <ul className="hazards">
-              {hazards.map((h, i) => (
-                <li key={h.id + i}>
-                  <span className={`mark ${STATES[h.state].mark}`} aria-hidden="true">{STATES[h.state].sign}</span>
-                  <div>
-                    <strong>{h.what}</strong>
-                    <p>{h.away !== null && `${sayDistance(h.away)} away. `}{STATES[h.state].says}</p>
-                    {h.example && <span className="tag">Example</span>}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {me && !!data?.length && !nearby.length && <p>None are known here. That doesn’t mean the road is clear.</p>}
+            <HazardList hazards={me ? nearby : hazards} />
+            {me && farther.length > 0 && (
+              <>
+                <h3>Farther away</h3>
+                <HazardList hazards={farther} />
+              </>
+            )}
           </section>
         </div>
       </div>
     </div>
+  )
+}
+
+function HazardList({ hazards }: { hazards: (Hazard & { id: string; away: number | null })[] }) {
+  return (
+    <ul className="hazards">
+      {hazards.map((h, i) => (
+        <li key={h.id + i}>
+          <span className={`mark ${STATES[h.state].mark}`} aria-hidden="true">{STATES[h.state].sign}</span>
+          <div>
+            <strong>{h.what}</strong>
+            <p>{h.away !== null && `${sayDistance(h.away)} away. `}{STATES[h.state].says}</p>
+            {h.example && <span className="tag">Example</span>}
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }

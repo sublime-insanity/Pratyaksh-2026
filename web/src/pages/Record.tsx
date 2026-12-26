@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { Camera, type Check } from '../components/Camera'
 import { CheckAnswer, type Answer } from '../components/CheckAnswer'
 import { STATUSES, type Status } from '../components/Statuses'
 import { call, NoAnswer } from '../lib/api'
 import { findSpot } from '../lib/place'
+import { useSession } from '../lib/session'
+import { fetchVoice, say, stopVoice, unlockVoice, type Line } from '../lib/voice'
 
 const STEPS = [
   { title: 'Wait until dark', text: 'A daytime video can’t show what riders see at night.' },
@@ -14,8 +16,11 @@ const STEPS = [
 
 type Assigned = { name: string; width_m: number; max_gap_m: number; status: Status; says: string; example: boolean; place: 'missing' | 'sent' | 'confirmed' }
 
+const SPOKEN: Record<Answer['outcome'], Line> = { pass: 'passed', fail: 'failed', unknown: 'unclear' }
+
 export function Record() {
   const { recordKey } = useParams()
+  const { me } = useSession()
   const [site, setSite] = useState<Assigned | null>(null)
   const [linkProblem, setLinkProblem] = useState<Error | null>(null)
   const [tries, setTries] = useState(0)
@@ -35,20 +40,30 @@ export function Record() {
     return () => { left = true }
   }, [recordKey, answer, tries])
 
+  useEffect(() => stopVoice, [])
+
+  /** Always from a tap, so the phone lets the voice speak later. */
+  function film() {
+    unlockVoice()
+    fetchVoice()
+    setAnswer(null)
+    setFilming(true)
+  }
+
   function start(event: FormEvent) {
     event.preventDefault()
     if (plan.max_gap_m >= plan.width_m) return setProblem('The widest gap must be smaller than the width.')
     setProblem('')
-    setFilming(true)
+    film()
   }
 
   return (
     <div className="page night">
       <div className="wrap split">
         <div>
-          <h1>Record tonight’s proof</h1>
+          <h1>{recordKey ? 'Record tonight’s proof' : 'Practise a night check'}</h1>
           {answer ? (
-            <CheckAnswer answer={answer} onAgain={() => { setAnswer(null); setFilming(true) }} />
+            <CheckAnswer answer={answer} onAgain={film} />
           ) : recordKey ? (
             linkProblem ? (
               <>
@@ -65,14 +80,14 @@ export function Record() {
                 {site.place !== 'missing' && (
                   <>
                     <p>Fit about {site.width_m} m of barriers in the picture. No gap may be wider than {site.max_gap_m} m.</p>
-                    <button type="button" className="button" onClick={() => setFilming(true)}>Open the camera</button>
+                    <button type="button" className="button" onClick={film}>Open the camera</button>
                   </>
                 )}
               </section>
             ) : <p>Finding your road work…</p>
           ) : (
             <>
-              <p>Recording for a real road work? Open the link the engineer sent you. Here you can try a practice check on anything reflective, such as number plates or safety vests in a dark place.</p>
+              <p>Recording for a real road work? Open it from My sites. Here you can practise on anything reflective, such as number plates or safety vests in a dark place.</p>
               <form className="form" onSubmit={start}>
                 <div className="pair">
                   <label className="field">
@@ -90,6 +105,7 @@ export function Record() {
               </form>
             </>
           )}
+          {recordKey && me?.role === 'contractor' && <p className="back"><Link to="/sites">Back to my sites</Link></p>}
         </div>
         <section aria-labelledby="steps-title">
           <h2 id="steps-title">How to record</h2>
@@ -103,7 +119,7 @@ export function Record() {
           </ol>
         </section>
       </div>
-      {filming && <Camera ask={() => (recordKey ? call<Check>(`/night-checks/for/${recordKey}`, {}) : call<Check>('/night-checks/practice', plan))} onAnswer={(a) => { setAnswer(a); setFilming(false) }} onClose={() => setFilming(false)} />}
+      {filming && <Camera ask={() => (recordKey ? call<Check>(`/night-checks/for/${recordKey}`, {}) : call<Check>('/night-checks/practice', plan))} onAnswer={(a) => { setAnswer(a); setFilming(false); say(SPOKEN[a.outcome]) }} onClose={() => { stopVoice(); setFilming(false) }} />}
     </div>
   )
 }
