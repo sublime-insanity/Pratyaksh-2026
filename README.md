@@ -8,7 +8,7 @@ perception. The system works the same way: a site counts as proven only when a c
 By **Trishanu Mazumdar**, International Institute of Information Technology, Bangalore. A solo entry for the Road Safety Hackathon 2027,
 theme 2: Protecting Two-Wheeler Riders and Pedestrians.
 
-[Method](#the-night-checker) · [Results](#results) · [Limits](#limits) · [Field trial](#proposed-field-trial) · [Run it](#run-it) · [References](#references)
+[**Try it: for judges**](#for-judges-try-it-in-five-minutes) · [Method](#the-night-checker) · [Results](#results) · [Limits](#limits) · [Field trial](#proposed-field-trial) · [Run it](#run-it) · [References](#references)
 
 ![The control room, a failed night check and the rider map](docs/screens.jpg)
 
@@ -35,6 +35,41 @@ stretch with no reflector and compares it with the limit an engineer set.
 | Is the pothole model right when it says "pothole"? | 108 of 113 times, on Indian road photos it had never seen |
 
 Every number in this table comes from a script in this repository. All the videos are simulated: see [limits](#limits).
+
+## For judges: try it in five minutes
+
+You need a Mac or Linux computer with Python 3.12 or newer, Node.js 22.22 or newer, and internet for the first run. On Windows, use WSL (not tested yet).
+
+```bash
+git clone https://github.com/sublime-insanity/Pratyaksh-2026.git
+cd Pratyaksh-2026
+./run.sh demo
+```
+
+Open http://localhost:8000. The demo has made-up example sites, and its clock starts at 9:30 pm. No password is needed: choose **Sign in**, pick a party, then
+**Open the example account**. Sign out to switch.
+
+| Step | Do this | What you should see |
+|---|---|---|
+| **1. Engineer** | Look at "Water pipe trench by the bus stop", then open **Details and actions** | No video came by 8 pm, so the site is **Critical**. Each point is listed with its reason |
+| **2. Engineer** | Do the same for "Drain repair at the market crossing" | Tonight's video **failed**. The picture marks the gap in red |
+| **3. Contractor** | Sign in as the contractor, then try to open `/control` | Only the contractor's own sites. The control room sends you back |
+| **4. Rider** | Choose **Report**, add any photo, pick a hazard, press **Use my location** and send it | The report is saved as "not confirmed" |
+| **5. Rider** | Open **Rider map** and press **Warn me as I ride**, with the sound on | A voice warns you about the hazard you just reported, wherever you are |
+| **6. Engineer** | Sign in as the engineer again | Your report is waiting to be confirmed or dismissed |
+
+**See the night checker work without a phone.** This checks four simulated videos: a good site, a lamp hiding a gap, painted barriers with no reflectors,
+and an old video sent again. The answers should be pass, fail, fail and unknown.
+
+```bash
+./run.sh examples
+```
+
+**Try the torch on a real phone.** Run `./run.sh phone demo`, then open the address it prints on a phone on the same Wi-Fi. The browser warns about the
+certificate once: choose Advanced, then continue. Sign in as the contractor, open **Practice**, and film reflective tape or a reflective jacket in a dark place. Now
+make a gap wider than the limit and record again. This needs a browser that can switch the torch on, such as Chrome on most Android phones.
+
+**Check the claims.** `./run.sh test` runs every test, and `./run.sh results` measures the published numbers for the night checker again.
 
 ## The problem
 
@@ -424,13 +459,7 @@ in each group**. The 50%, 25% and 0.2 are assumptions, and Phase 1 exists to rep
 
 ## Run it
 
-You need Python 3.12 or newer, Node.js 22.22 or newer, and an internet connection for the first run.
-
-```bash
-./run.sh demo
-```
-
-Then open http://localhost:8000. The sign-in page opens an example account of each kind in one press.
+New here? Start with [the five-minute tour](#for-judges-try-it-in-five-minutes). To use another port, put it first: `PORT=8010 ./run.sh demo`.
 
 | Command | What it does |
 |---|---|
