@@ -1,5 +1,5 @@
 import { useFakeCamera } from './fake-camera'
-import { asGuest, DEMO, enterControlRoom, expect, hearVoice, layoutProblems, SCREENS, signIn, test, type Page } from './problems'
+import { asGuest, CODE, DEMO, enterControlRoom, expect, hearVoice, layoutProblems, SCREENS, signIn, test, type Page } from './problems'
 
 const PHOTO = { name: 'road.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }
 
@@ -47,6 +47,7 @@ test('the page for adding a road work fits every screen, before and after the pl
 test('the rider map fits every screen and lists what the pins show', async ({ page }) => {
   await asGuest(page)
   await page.goto(`${DEMO}/map`)
+  await page.getByRole('button', { name: 'See every known hazard' }).click()
   await expect(page.getByText('Water pipe trench by the bus stop')).toBeVisible()
   await expect(page.getByText('A clear map does not mean a clear road.')).toBeVisible()
   expect(await page.locator('.pin').count()).toBe(await page.locator('.hazards li').count())
@@ -211,7 +212,12 @@ test('a rider sees where they are and what is near, without starting the warning
   const sent: string[] = []
   page.on('request', (r) => { if (!r.url().includes('tile.openstreetmap')) sent.push(r.url() + (r.postData() ?? '')) })
   await page.goto(`${DEMO}/map`)
+  await expect(page.getByRole('heading', { name: 'See what’s near you' })).toBeVisible()
+  await expect(page.locator('.hazards, .map')).toHaveCount(0) // not another city's hazards
+  await fitsEveryScreen(page)
+  await page.getByRole('button', { name: 'See every known hazard' }).click()
   await expect(page.getByText('Water pipe trench by the bus stop')).toBeVisible()
+  await fitsEveryScreen(page)
   await expect(page.locator('.me')).toHaveCount(0) // nobody is located before they ask
   await page.getByRole('button', { name: 'Show where I am' }).click()
   await expect(page.locator('.me')).toBeInViewport()
@@ -240,9 +246,46 @@ test('a rider sees where they are and what is near, without starting the warning
   await context.setGeolocation({ latitude: 19.3, longitude: 84.8, accuracy: 900 })
   await expect(page.getByText('That doesn’t mean the road is clear.')).toBeVisible()
   await expect(page.getByText('only known to within about 900 m')).toBeVisible()
+  await expect(page.locator('.pin, .hazards li')).toHaveCount(0)
   await page.getByRole('button', { name: 'Hide my location' }).click()
   await expect(page.locator('.me')).toHaveCount(0)
   expect(sent.filter((r) => /19\.3|20\.29[78]/.test(r))).toEqual([])
+})
+
+test('a rider in Hyderabad sees Hyderabad, not Bhubaneswar', async ({ page, context }) => {
+  await asGuest(page)
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 17.385, longitude: 78.4867, accuracy: 20 })
+  const pothole = (what: string, latitude: number) => ({ what, kind: 'pothole', state: 'confirmed', latitude, longitude: 78.4867, example: false })
+  await page.route('**/api/map', async (route) => {
+    const examples = await (await route.fetch()).json()
+    await route.fulfill({ json: [...examples, pothole('At 1 km', 17.394), pothole('At 9 km', 17.466), pothole('At 11 km', 17.484)] })
+  })
+  await page.goto(`${DEMO}/map`)
+  await expect(page.locator('.hazards li strong')).toHaveText(['At 1 km', 'At 9 km'])
+  await expect(page.locator('.pin')).toHaveCount(2)
+  await expect(page.locator('.me')).toBeInViewport()
+  await context.setGeolocation({ latitude: 17.41, longitude: 78.4867, accuracy: 20 }) // riding north
+  await expect(page.locator('.hazards li strong')).toHaveText(['At 1 km', 'At 9 km', 'At 11 km'])
+  await context.setGeolocation({ latitude: 17.385, longitude: 78.4867, accuracy: 1500 }) // a rough position may be closer than it looks
+  await expect(page.locator('.hazards li strong')).toHaveText(['At 1 km', 'At 9 km', 'At 11 km'])
+})
+
+test('a lost signal keeps the hazards around the last known place', async ({ page, context }) => {
+  await asGuest(page)
+  await context.grantPermissions(['geolocation'])
+  await page.addInitScript(() => {
+    navigator.geolocation.watchPosition = (found, fail) => {
+      setTimeout(() => found({ coords: { latitude: 20.2975, longitude: 85.8246, accuracy: 12 } } as GeolocationPosition))
+      setTimeout(() => fail?.({ code: 2, PERMISSION_DENIED: 1 } as GeolocationPositionError), 1500)
+      return 1
+    }
+  })
+  await page.goto(`${DEMO}/map`)
+  await expect(page.getByRole('heading', { name: 'Within 2 km of you' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Near where you last were' })).toBeVisible()
+  await expect(page.locator('.hazards')).toContainText('Water pipe trench by the bus stop')
+  await expect(page.locator('.hazards')).not.toContainText('m away')
 })
 
 test('hazards that load after the location still come into view', async ({ page, context }) => {
@@ -306,4 +349,36 @@ test('losing the server never looks like an empty road', async ({ page }) => {
   await page.goto(`${DEMO}/map`)
   await expect(page.getByRole('alert').getByText('The map can’t be shown.')).toBeVisible()
   await expect(page.getByText('None are registered')).toHaveCount(0)
+})
+
+test('two engineers see each other take a site, and only the first gets it', async ({ page, browser }) => {
+  const names = ['Seen at once', 'Pressed by both']
+  for (const name of names) await addSite(page, name)
+  const other = await (await browser.newContext()).newPage()
+  await other.request.post(`${DEMO}/api/engineers`, { data: { name: 'Second Engineer', username: `second${Date.now()}`, password: 'only-for-tests', code: CODE } })
+  let held = false
+  for (const p of [page, other]) {
+    await p.route('https://tile.openstreetmap.org/**', (route) => route.abort())
+    await p.route('**/api/sites', async (route) => { // new sites aren't due yet, so say these two are
+      if (held && p === other) return
+      const answer = await route.fetch()
+      const sites = (await answer.json()) as { name: string; needs_someone: boolean }[]
+      await route.fulfill({ json: sites.map((s) => (names.includes(s.name) ? { ...s, needs_someone: true } : s)) })
+    })
+    await p.goto(`${DEMO}/control`)
+  }
+  const card = (p: Page, name: string) => p.locator('.card').filter({ hasText: name })
+  const take = (p: Page, name: string) => card(p, name).getByRole('button', { name: 'I’m handling this' })
+  await expect(take(other, names[0])).toBeVisible()
+  await take(page, names[0]).click()
+  await expect(card(other, names[0]).getByText('Being handled by Example engineer.')).toBeVisible({ timeout: 4_000 })
+  await expect(take(other, names[0])).toHaveCount(0)
+
+  await expect(take(other, names[1])).toBeVisible()
+  held = true // the second engineer's page hasn't caught up yet
+  await take(page, names[1]).click()
+  await expect(card(page, names[1]).getByText('Being handled by Example engineer.')).toBeVisible()
+  await take(other, names[1]).click()
+  await expect(card(other, names[1]).getByRole('alert')).toHaveText('Example engineer is already handling this site.')
+  await other.context().close()
 })

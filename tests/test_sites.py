@@ -1,6 +1,7 @@
 """A road work from the day it opens to the day it closes, with the clock moved by hand."""
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta
 
@@ -251,3 +252,30 @@ def test_the_demo_shows_every_status_and_labels_everything_as_an_example(tmp_pat
     assert sorted(s["status"] for s in sites) == ["excused", "failed", "proven", "silent", "waiting"]
     assert sites[0]["status"] == "silent"
     assert all(x["example"] for x in sites + client.get("/api/reports").json() + client.get("/api/map").json())
+
+
+def test_the_first_engineer_to_take_a_site_keeps_it_and_the_next_is_told_who_has_it(app, engineer, clock):
+    second = accounts.engineer(app, "B. Rao", "second")
+    site = engineer.post("/api/sites", json=NEW).json()
+    at(clock, 20, 1)
+    assert engineer.post(f"/api/sites/{site['id']}/handling").status_code == 200
+    refused = second.post(f"/api/sites/{site['id']}/handling")
+    assert (refused.status_code, refused.json()["detail"]) == (409, "A. Das is already handling this site.")
+    assert engineer.post(f"/api/sites/{site['id']}/handling").status_code == 200  # pressing twice is harmless
+    seen = only(second)
+    assert seen["handled_by"] == "A. Das"
+    assert [entry["officer"] for entry in seen["log"] if entry["what"] == "handling"] == ["A. Das"]
+    at(clock, 20, 1, day=26)  # a new night needs someone again
+    assert only(second)["handled_by"] is None
+    assert second.post(f"/api/sites/{site['id']}/handling").status_code == 200
+
+
+def test_when_many_engineers_press_at_once_only_one_gets_the_site(app, engineer, clock):
+    site = engineer.post("/api/sites", json=NEW).json()
+    at(clock, 20, 1)
+    store = app.state.store
+    names = [f"Engineer {n}" for n in range(16)]
+    with ThreadPoolExecutor(len(names)) as pool:
+        answers = set(pool.map(lambda name: store.take_on(site["id"], name, clock().date()), names))
+    assert answers == {only(engineer)["handled_by"]}
+    assert sum(a["what"] == "handling" for a in store.actions_on(site["id"])) == 1

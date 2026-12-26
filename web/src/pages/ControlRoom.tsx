@@ -22,7 +22,7 @@ type Report = {
   received_at: string; photo: string; level: Level; points: Points; example: boolean
 }
 
-const REFRESH_MS = 15_000
+const REFRESH_MS = 2_000 // engineers share this list, so they need to see each other's actions
 const LEVELS = { critical: 'Critical', high: 'High', watch: 'Watch' }
 const KINDS: Record<string, string> = { pothole: 'Pothole', open_manhole: 'Open manhole', unsafe_road_work: 'Unsafe road work', not_sure: 'Hazard not named' }
 const DONE: Record<string, string> = { added: 'Added by', excused: 'Excused by', handling: 'Being handled by', closed: 'Closed by', located: 'Location sent by', placed: 'Location confirmed by' }

@@ -394,6 +394,7 @@ summary { min-height: 2.75rem; display: list-item; padding-block: 0.625rem; font
 
 .demo-entry { max-width: none; padding: 0.75rem 1rem 0.25rem; text-align: center; background: #dfe7f5; border-radius: 4px; }
 .text-button { display: block; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--red-dark); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+.night .text-button { color: inherit; }
 
 @media (min-width: 62rem) {
   .signin { flex-direction: row; background: var(--night); }

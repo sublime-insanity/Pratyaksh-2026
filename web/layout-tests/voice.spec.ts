@@ -32,6 +32,7 @@ test('losing the location or the server is said out loud, once', async ({ page }
   })
   await page.clock.install()
   await page.goto(`${DEMO}/map`)
+  await page.getByRole('button', { name: 'See every known hazard' }).click()
   await expect(page.getByText('Water pipe trench by the bus stop')).toBeVisible()
   const gps = (what: 'found' | 'lose') => page.evaluate((w) => (window as unknown as Record<string, () => void>)[w](), what)
   await page.getByRole('button', { name: 'Warn me as I ride' }).click()

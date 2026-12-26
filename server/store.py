@@ -236,6 +236,19 @@ class Store:
         with closing(self._open()) as db, db:
             self._add_action(db, target, what, officer, night, note)
 
+    def take_on(self, site_id: str, officer: str, night: date) -> str:
+        """The first engineer to say so handles the site tonight. Returns who that is. One statement, so two can't both be first."""
+        with closing(self._open()) as db, db:
+            db.execute(
+                "INSERT INTO actions (target, what, night, officer, note, at) SELECT ?, 'handling', ?, ?, '', ?"
+                " WHERE NOT EXISTS (SELECT 1 FROM actions WHERE target = ? AND what = 'handling' AND night = ?)",
+                (site_id, night.isoformat(), officer, self.now(), site_id, night.isoformat()),
+            )
+            first = db.execute(
+                "SELECT officer FROM actions WHERE target = ? AND what = 'handling' AND night = ? ORDER BY number LIMIT 1", (site_id, night.isoformat())
+            )
+            return first.fetchone()["officer"]
+
     def _add_action(self, db: sqlite3.Connection, target: str, what: str, officer: str, night: date, note: str = "") -> None:
         db.execute(
             "INSERT INTO actions (target, what, night, officer, note, at) VALUES (?, ?, ?, ?, ?, ?)",

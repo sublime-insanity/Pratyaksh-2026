@@ -2,6 +2,8 @@ export type Spot = { latitude: number; longitude: number; accuracy: number }
 
 /** What the rider map calls near: a few minutes' ride. */
 export const NEARBY_M = 2_000
+/** Riders see nothing beyond this. Someone in Hyderabad has no use for a trench in Bhubaneswar. */
+export const FARTHEST_M = 10_000
 
 /** `instead` tells people what else they can do on this page. */
 export function findSpot(instead = 'describe the place instead'): Promise<Spot> {

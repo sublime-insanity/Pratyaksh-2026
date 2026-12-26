@@ -76,7 +76,7 @@ def describe(store: Store, site: sqlite3.Row) -> dict:
     missed_before = len(list(takewhile(lambda n: n[1] is not Status.PROVEN, reversed(nights[:-1]))))
     points = site_points(status, depth_m=site["depth_m"], in_lane=bool(site["in_lane"]), lit=bool(site["lit"]), missed_before=missed_before, on_map=site["place"] != "missing")
     last = by_night.get(tonight, [None])[-1]
-    handling = next((a for a in reversed(actions) if a["what"] == "handling" and a["night"] == tonight.isoformat()), None)
+    handling = next((a for a in actions if a["what"] == "handling" and a["night"] == tonight.isoformat()), None)
     due = deadline_of(tonight, site["deadline"])
     return {
         **{key: site[key] for key in ("id", "record_key", "name", "contractor", "latitude", "longitude", "place", "accuracy_m", "width_m", "max_gap_m", "depth_m")},
@@ -150,7 +150,9 @@ def excuse_tonight(site_id: str, excuse: Excuse, engineer: Engineer, request: Re
 def handling(site_id: str, engineer: Engineer, request: Request) -> dict:
     store = _store(request)
     site = _open_site(store, site_id)
-    store.add_action(site_id, "handling", engineer.name, _tonight(store, site))
+    first = store.take_on(site_id, engineer.name, _tonight(store, site))
+    if first != engineer.name:
+        raise HTTPException(409, f"{first} is already handling this site.")
     return describe(store, site)
 
 

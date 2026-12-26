@@ -55,7 +55,7 @@ Open http://localhost:8000. The demo has made-up example sites, and its clock st
 | **2. Engineer** | Do the same for "Drain repair at the market crossing" | Tonight's video **failed**. The picture marks the gap in red |
 | **3. Contractor** | Sign in as the contractor, then try to open `/control` | Only the contractor's own sites. The control room sends you back |
 | **4. Rider** | Choose **Report**, add any photo, pick a hazard, press **Use my location** and send it | The report is saved as "not confirmed" |
-| **5. Rider** | Open **Rider map** and press **Warn me as I ride**, with the sound on | A voice warns you about the hazard you just reported, wherever you are |
+| **5. Rider** | Open **Rider map** and press **Warn me as I ride**, with the sound on | A voice warns you about the hazard you just reported, wherever you are. The example sites are in Bhubaneswar, so you won't see them from farther than about 10 km |
 | **6. Engineer** | Sign in as the engineer again | Your report is waiting to be confirmed or dismissed |
 
 **See the night checker work without a phone.** This checks four simulated videos: a good site, a lamp hiding a gap, painted barriers with no reflectors,
@@ -264,6 +264,9 @@ stateDiagram-v2
 | Excused, with an officer's name and reason | Warning | Still "not proven" |
 | No proof, failed or late | Warning | **Alert** |
 
+**Several engineers can share the control room.** It refreshes every 2 seconds. The first engineer to press "I'm handling this" takes the site for the night, and the others
+see that name. If two press at once, the second is told who has it.
+
 ### Which site first
 
 ```math
@@ -276,7 +279,8 @@ are my own starting values, not from a road standard. A department should set it
 
 ### Warning the rider in time
 
-The map speaks when a hazard is within 300 m. The Indian Roads Congress gives the distance needed to stop as [[5]](#references)
+The rider sees only hazards within about 10 km, on the map and in the list. The voice still checks every hazard, so the display limit can't silence a warning.
+It speaks when a hazard is within 300 m. The Indian Roads Congress gives the distance needed to stop as [[5]](#references)
 
 ```math
 d = 0.278\,V t + \frac{V^2}{254 f}, \qquad t = 2.5 \text{ s}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { StreetMap, type Place } from '../components/Map'
-import { metresBetween, NEARBY_M, sayDistance, type Spot } from '../lib/place'
+import { StreetMap, type Pin, type Place } from '../components/Map'
+import { FARTHEST_M, metresBetween, NEARBY_M, sayDistance, type Spot } from '../lib/place'
 import { useFresh } from '../lib/useFresh'
 import { distanceLine, fetchVoice, say, stopVoice, type Line } from '../lib/voice'
 
@@ -26,6 +26,8 @@ const STATES = {
 export function RiderMap() {
   const { data, problem } = useFresh<Hazard[]>('/map', REFRESH_MS)
   const [me, setMe] = useState<Spot | null>(null)
+  const [area, setArea] = useState<Spot | null>(null) // where they last were, so a lost signal doesn't empty the map
+  const [everywhere, setEverywhere] = useState(false) // for people who can't share their location
   const [locating, setLocating] = useState(false)
   const [riding, setRiding] = useState(false)
   const [placeProblem, setPlaceProblem] = useState('')
@@ -38,11 +40,15 @@ export function RiderMap() {
     () => (data ?? []).map((h) => ({ ...h, id: `${h.latitude},${h.longitude},${h.what}`, away: me ? metresBetween(me, h) : null })).sort((a, b) => (a.away ?? 0) - (b.away ?? 0)),
     [data, me],
   )
-  const pins = useMemo(() => (data ?? []).map((h) => ({ latitude: h.latitude, longitude: h.longitude, mark: STATES[h.state].mark, sign: STATES[h.state].sign, title: `${h.what}. ${STATES[h.state].says}` })), [data])
+  // Only what is shown is limited. Warnings look at every hazard. A rough position widens the limit, so it can't hide something near.
+  const shown = area ? hazards.filter((h) => metresBetween(area, h) <= FARTHEST_M + area.accuracy) : everywhere ? hazards : []
+  const pinned = JSON.stringify(shown.map((h) => ({ latitude: h.latitude, longitude: h.longitude, mark: STATES[h.state].mark, sign: STATES[h.state].sign, title: `${h.what}. ${STATES[h.state].says}` }))
+    .sort((a, b) => a.latitude - b.latitude || a.longitude - b.longitude || a.title.localeCompare(b.title)))
+  const pins = useMemo<Pin[]>(() => JSON.parse(pinned), [pinned]) // redrawn only when a pin changes, not at every step
   const near = riding ? hazards.find((h) => STATES[h.state].warn && h.away !== null && h.away <= WARN_WITHIN_M) : undefined
 
-  const nearby = hazards.filter((h) => h.away !== null && h.away <= NEARBY_M)
-  const farther = hazards.filter((h) => !nearby.includes(h))
+  const nearby = shown.filter((h) => h.away !== null && h.away <= NEARBY_M)
+  const farther = shown.filter((h) => !nearby.includes(h))
 
   useEffect(() => {
     // Someone who allowed it before sees where they are at once. Nobody is asked before they tap.
@@ -93,6 +99,7 @@ export function RiderMap() {
     setLocating(false)
     setRiding(false)
     setMe(null)
+    setArea(null)
     warned.current.clear()
   }
 
@@ -109,7 +116,11 @@ export function RiderMap() {
         lost.current = false
         clearTimeout(losing.current)
         losing.current = undefined
-        setPlaceProblem(''); setMe({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }) },
+        const here = { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy }
+        setPlaceProblem('')
+        setMe(here)
+        setArea(here)
+      },
       (error) => {
         setMe(null) // an old position could hide a hazard that is near now
         const denied = error.code === error.PERMISSION_DENIED
@@ -177,23 +188,31 @@ export function RiderMap() {
             : <button type="button" className="button quiet" onClick={() => setLocating(true)}>Show where I am</button>)}
         </div>
         <p className="aside">{riding ? 'Listening for hazards within 300 m. The screen stays on. Keep this page open and don’t look at the phone while you ride.' : 'Start before you set off. It speaks when a hazard is within 300 m, while this page stays open.'} Your location is never sent to Pratyaksh.</p>
-        <div className="map-split">
-          <StreetMap label="Map of road works and hazards" pins={pins} me={me} />
-          <section aria-labelledby="list-title">
-            <h2 id="list-title">{me ? `Within ${NEARBY_M / 1000} km of you` : 'All known hazards'}</h2>
-            {locating && !me && !placeProblem && <p role="status">Finding where you are…</p>}
-            {me && me.accuracy > ROUGH_M && <p className="problem">Your position is only known to within about {sayDistance(me.accuracy)}, so these distances may be wrong.</p>}
-            {data?.length === 0 && <p>None are registered or reported yet.</p>}
-            {me && !!data?.length && !nearby.length && <p>None are known here. That doesn’t mean the road is clear.</p>}
-            <HazardList hazards={me ? nearby : hazards} />
-            {me && farther.length > 0 && (
-              <>
-                <h3>Farther away</h3>
-                <HazardList hazards={farther} />
-              </>
-            )}
+        {area || everywhere ? (
+          <div className="map-split">
+            <StreetMap label="Map of road works and hazards" pins={pins} me={me} />
+            <section aria-labelledby="list-title">
+              <h2 id="list-title">{me ? `Within ${NEARBY_M / 1000} km of you` : area ? 'Near where you last were' : 'All known hazards'}</h2>
+              {me && me.accuracy > ROUGH_M && <p className="problem">Your position is only known to within about {sayDistance(me.accuracy)}, so these distances may be wrong.</p>}
+              {data?.length === 0 && <p>None are registered or reported yet.</p>}
+              {me && !!data?.length && !nearby.length && <p>None are known here. That doesn’t mean the road is clear.</p>}
+              <HazardList hazards={me ? nearby : shown} />
+              {me && farther.length > 0 && (
+                <>
+                  <h3>Farther away</h3>
+                  <HazardList hazards={farther} />
+                </>
+              )}
+              {area && <p className="aside">Only hazards within about {FARTHEST_M / 1000} km are shown. The list changes as you move.</p>}
+            </section>
+          </div>
+        ) : locating ? <p role="status">Finding where you are…</p> : (
+          <section className="ask-place" aria-labelledby="ask-title">
+            <h2 id="ask-title">See what’s near you</h2>
+            <p>Press “Show where I am” to see hazards within about {FARTHEST_M / 1000} km.</p>
+            <button type="button" className="text-button" onClick={() => setEverywhere(true)}>Can’t share your location? See every known hazard</button>
           </section>
-        </div>
+        )}
       </div>
     </div>
   )
