@@ -8,7 +8,7 @@ perception. The system works the same way: a site counts as proven only when a c
 By **Trishanu Mazumdar**, International Institute of Information Technology, Bangalore. A solo entry for the Road Safety Hackathon 2027,
 theme 2: Protecting Two-Wheeler Riders and Pedestrians.
 
-[**Try it: for judges**](#for-judges-try-it-in-five-minutes) · [Method](#the-night-checker) · [Results](#results) · [Limits](#limits) · [Field trial](#proposed-field-trial) · [Run it](#run-it) · [References](#references)
+[**Usage Guide**](#for-judges-try-it-in-five-minutes) · [Method](#the-night-checker) · [Results](#results) · [Limits](#limits) · [Field trial](#proposed-field-trial) · [Run it](#run-it) · [References](#references)
 
 ![The control room, a failed night check and the rider map](docs/screens.jpg)
 
@@ -36,7 +36,7 @@ stretch with no reflector and compares it with the limit an engineer set.
 
 Every number in this table comes from a script in this repository. All the videos are simulated: see [limits](#limits).
 
-## For judges: try it in five minutes
+## Usage Walkthrough
 
 You need a Mac or Linux computer with Python 3.12 or newer, Node.js 22.22 or newer, and internet for the first run. On Windows, use WSL (not tested yet).
 
